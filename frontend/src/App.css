@@ -1,0 +1,286 @@
+
+/* =========================================
+   KGOSIX LEARN - LOGIN PAGE
+   ========================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+.login-page {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background: #f8fafc;
+  font-family: Inter, Arial, sans-serif;
+}
+
+/* LEFT BRAND PANEL */
+
+.login-brand {
+  width: 48%;
+  min-height: 100vh;
+  background: linear-gradient(145deg, #0f172a, #1e3a8a);
+  color: #ffffff;
+  padding: 65px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+}
+
+.brand-logo,
+.mobile-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  background: #3b82f6;
+  color: white;
+  border-radius: 18px;
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.login-brand h1 {
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  margin: 28px 0 12px;
+}
+
+.brand-description {
+  font-size: 19px;
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+
+.brand-features {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  margin-top: 55px;
+}
+
+.feature {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 16px;
+  color: #e2e8f0;
+}
+
+.feature-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.25);
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+.brand-footer {
+  position: absolute;
+  bottom: 35px;
+  left: 65px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+/* RIGHT LOGIN PANEL */
+
+.login-content {
+  width: 52%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 50px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+.mobile-logo {
+  display: none;
+}
+
+.login-heading {
+  margin-bottom: 40px;
+}
+
+.login-heading h2 {
+  font-size: 34px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -1px;
+  margin: 0 0 12px;
+}
+
+.login-heading p {
+  color: #64748b;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* FORM */
+
+.form-group {
+  margin-bottom: 24px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 10px;
+}
+
+.form-group input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: white;
+  color: #0f172a;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form-group input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.form-group input::placeholder {
+  color: #94a3b8;
+}
+
+/* PASSWORD FIELD */
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 75px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.password-toggle:hover {
+  color: #1d4ed8;
+}
+
+/* SIGN IN BUTTON */
+
+.login-button {
+  width: 100%;
+  height: 54px;
+  margin-top: 10px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+}
+
+.login-button:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+}
+
+.login-button:active {
+  transform: translateY(0);
+}
+
+/* HELP TEXT */
+
+.login-help {
+  text-align: center;
+  margin-top: 35px;
+  padding-top: 25px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.login-help p {
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+/* TABLET */
+
+@media (max-width: 900px) {
+  .login-brand {
+    width: 43%;
+    padding: 35px;
+  }
+
+  .login-brand h1 {
+    font-size: 34px;
+  }
+
+  .login-content {
+    width: 57%;
+    padding: 35px;
+  }
+
+  .brand-footer {
+    left: 35px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 650px) {
+  .login-page {
+    flex-direction: column;
+  }
+
+  .login-brand {
+    display: none;
+  }
+
+  .login-content {
+    width: 100%;
+    min-height: 100vh;
+    padding: 30px 24px;
+  }
+
+  .login-card {
+    max-width: 420px;
+  }
+
+  .mobile-logo {
+    display: flex;
+    margin-bottom: 35px;
+  }
+
+  .login-heading h2 {
+    font-size: 30px;
+  }
+}

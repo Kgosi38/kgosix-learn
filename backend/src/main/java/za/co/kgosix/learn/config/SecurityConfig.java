@@ -50,6 +50,15 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // =================================================
+                        // AUTHENTICATED USER DETAILS
+                        // =================================================
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/auth/me"
+                        ).authenticated()
+
+                        // =================================================
                         // PLATFORM ADMIN
                         // =================================================
 
