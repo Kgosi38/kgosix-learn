@@ -17,7 +17,6 @@ import za.co.kgosix.learn.entity.Internship;
 import za.co.kgosix.learn.entity.LogbookEntry;
 import za.co.kgosix.learn.entity.Organisation;
 import za.co.kgosix.learn.entity.User;
-import za.co.kgosix.learn.enums.LogbookStatus;
 import za.co.kgosix.learn.enums.UserRole;
 import za.co.kgosix.learn.repository.InternshipRepository;
 import za.co.kgosix.learn.repository.LogbookEntryRepository;
@@ -42,13 +41,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LogbookUpdateControllerIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
-
-    private static final String VALID_UPDATE = """
-            {
-              "activities": "Corrected activities and completed API testing",
-              "hoursWorked": 8.00
-            }
-            """;
 
     @Autowired
     private WebApplicationContext context;
@@ -182,6 +174,33 @@ class LogbookUpdateControllerIntegrationTest {
         return "/api/logbook-entries/" + entryId + "/approve";
     }
 
+    private String updateBody(
+            String activities,
+            String hoursWorked,
+            Long version
+    ) {
+
+        return """
+                {
+                  "activities": "%s",
+                  "hoursWorked": %s,
+                  "version": %d
+                }
+                """.formatted(
+                activities,
+                hoursWorked,
+                version
+        );
+    }
+
+    private String validUpdate(Fixture fixture) {
+        return updateBody(
+                "Corrected activities and completed API testing",
+                "8.00",
+                fixture.entry().getVersion()
+        );
+    }
+
     private void submitEntry(Fixture fixture) throws Exception {
 
         mockMvc().perform(
@@ -219,6 +238,8 @@ class LogbookUpdateControllerIntegrationTest {
 
         Fixture fixture = createFixture();
 
+        long originalVersion = fixture.entry().getVersion();
+
         mockMvc().perform(
                         put(updateUrl(fixture.entry().getId()))
                                 .with(httpBasic(
@@ -227,13 +248,15 @@ class LogbookUpdateControllerIntegrationTest {
                                 ))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(VALID_UPDATE)
+                                .content(validUpdate(fixture))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.activities")
                         .value("Corrected activities and completed API testing"))
-                .andExpect(jsonPath("$.hoursWorked").value(8.00));
+                .andExpect(jsonPath("$.hoursWorked").value(8.00))
+                .andExpect(jsonPath("$.version")
+                        .value(originalVersion + 1));
     }
 
     @Test
@@ -253,7 +276,7 @@ class LogbookUpdateControllerIntegrationTest {
                                 ))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(VALID_UPDATE)
+                                .content(validUpdate(fixture))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
@@ -277,7 +300,7 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_UPDATE)
+                        .content(validUpdate(fixture))
         ).andExpect(status().isOk());
 
         mockMvc().perform(
@@ -308,7 +331,7 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_UPDATE)
+                        .content(validUpdate(fixture))
         ).andExpect(status().isConflict());
     }
 
@@ -337,7 +360,7 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_UPDATE)
+                        .content(validUpdate(fixture))
         ).andExpect(status().isConflict());
     }
 
@@ -355,7 +378,7 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_UPDATE)
+                        .content(validUpdate(fixture))
         ).andExpect(status().isForbidden());
     }
 
@@ -374,7 +397,7 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(VALID_UPDATE)
+                        .content(validUpdate(organisationB))
         ).andExpect(status().isForbidden());
     }
 
@@ -392,12 +415,11 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "activities": "",
-                                  "hoursWorked": 8.00
-                                }
-                                """)
+                        .content(updateBody(
+                                "",
+                                "8.00",
+                                fixture.entry().getVersion()
+                        ))
         ).andExpect(status().isBadRequest());
     }
 
@@ -415,12 +437,155 @@ class LogbookUpdateControllerIntegrationTest {
                         ))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(
+                                "Completed API testing",
+                                "25.00",
+                                fixture.entry().getVersion()
+                        ))
+        ).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void outdatedVersionIsRejected()
+            throws Exception {
+
+        Fixture fixture = createFixture();
+
+        long originalVersion = fixture.entry().getVersion();
+
+        mockMvc().perform(
+                        put(updateUrl(fixture.entry().getId()))
+                                .with(httpBasic(
+                                        fixture.intern().getEmail(),
+                                        PASSWORD
+                                ))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(updateBody(
+                                        "First successful update",
+                                        "7.00",
+                                        originalVersion
+                                ))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version")
+                        .value(originalVersion + 1));
+
+        // Reuse the original version, simulating
+        // a client that did not reload the entry.
+
+        mockMvc().perform(
+                put(updateUrl(fixture.entry().getId()))
+                        .with(httpBasic(
+                                fixture.intern().getEmail(),
+                                PASSWORD
+                        ))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(
+                                "Outdated second update",
+                                "8.00",
+                                originalVersion
+                        ))
+        ).andExpect(status().isConflict());
+    }
+
+    @Test
+    void missingVersionIsRejected()
+            throws Exception {
+
+        Fixture fixture = createFixture();
+
+        mockMvc().perform(
+                put(updateUrl(fixture.entry().getId()))
+                        .with(httpBasic(
+                                fixture.intern().getEmail(),
+                                PASSWORD
+                        ))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "activities": "Completed API testing",
-                                  "hoursWorked": 25.00
+                                  "hoursWorked": 8.00
                                 }
                                 """)
         ).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void negativeVersionIsRejected()
+            throws Exception {
+
+        Fixture fixture = createFixture();
+
+        mockMvc().perform(
+                put(updateUrl(fixture.entry().getId()))
+                        .with(httpBasic(
+                                fixture.intern().getEmail(),
+                                PASSWORD
+                        ))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(
+                                "Completed API testing",
+                                "8.00",
+                                -1L
+                        ))
+        ).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void outdatedVersionCannotOverwriteNewerActivities()
+            throws Exception {
+
+        Fixture fixture = createFixture();
+
+        long originalVersion = fixture.entry().getVersion();
+
+        mockMvc().perform(
+                put(updateUrl(fixture.entry().getId()))
+                        .with(httpBasic(
+                                fixture.intern().getEmail(),
+                                PASSWORD
+                        ))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(
+                                "Latest saved activities",
+                                "7.50",
+                                originalVersion
+                        ))
+        ).andExpect(status().isOk());
+
+        mockMvc().perform(
+                put(updateUrl(fixture.entry().getId()))
+                        .with(httpBasic(
+                                fixture.intern().getEmail(),
+                                PASSWORD
+                        ))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody(
+                                "Stale activities",
+                                "4.00",
+                                originalVersion
+                        ))
+        ).andExpect(status().isConflict());
+
+        LogbookEntry savedEntry = logbookEntryRepository
+                .findById(fixture.entry().getId())
+                .orElseThrow();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "Latest saved activities",
+                savedEntry.getActivities()
+        );
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0,
+                new BigDecimal("7.50")
+                        .compareTo(savedEntry.getHoursWorked())
+        );
     }
 }

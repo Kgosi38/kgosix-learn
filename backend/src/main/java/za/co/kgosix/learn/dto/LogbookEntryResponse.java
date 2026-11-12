@@ -28,7 +28,9 @@ public record LogbookEntryResponse(
 
         OffsetDateTime createdAt,
 
-        OffsetDateTime updatedAt
+        OffsetDateTime updatedAt,
+
+        Long version
 
 ) {
 
@@ -46,7 +48,8 @@ public record LogbookEntryResponse(
                 entry.getSupervisorFeedback(),
                 entry.getReviewedAt(),
                 entry.getCreatedAt(),
-                entry.getUpdatedAt()
+                entry.getUpdatedAt(),
+                entry.getVersion()
         );
     }
 }

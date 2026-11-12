@@ -183,7 +183,8 @@ public class LogbookService {
     public LogbookEntry updateEntry(
             Long entryId,
             String activities,
-            BigDecimal hoursWorked
+            BigDecimal hoursWorked,
+            Long expectedVersion
     ) {
 
         User actor = currentUser();
@@ -207,6 +208,8 @@ public class LogbookService {
                         HttpStatus.NOT_FOUND,
                         "Internship not found"
                 ));
+
+        // Verify ownership before exposing version information.
 
         if (!internship.getInternId().equals(actor.getId())
                 || !internship.getOrganisationId()
@@ -233,6 +236,25 @@ public class LogbookService {
             );
         }
 
+        // Reject outdated client versions.
+
+        if (expectedVersion == null
+                || expectedVersion < 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A valid logbook version is required"
+            );
+        }
+
+        if (!expectedVersion.equals(entry.getVersion())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This logbook entry has changed. "
+                            + "Reload the latest version before editing."
+            );
+        }
+
         validateEntryDetails(activities, hoursWorked);
 
         entry.updateDraft(
@@ -240,7 +262,10 @@ public class LogbookService {
                 hoursWorked
         );
 
-        return logbookEntryRepository.save(entry);
+        // Flush inside the transaction so Hibernate can
+        // detect database-level optimistic locking conflicts.
+
+        return logbookEntryRepository.saveAndFlush(entry);
     }
 
     // =========================================================
