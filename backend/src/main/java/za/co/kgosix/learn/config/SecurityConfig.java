@@ -76,6 +76,20 @@ public class SecurityConfig {
                         ).authenticated()
 
                         // =================================================
+                        // INTERNSHIP HOURS SUMMARY
+                        // =================================================
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/internships/*/hours-summary"
+                        ).hasAnyRole(
+                                "PLATFORM_ADMIN",
+                                "ADMIN",
+                                "SUPERVISOR",
+                                "INTERN"
+                        )
+
+                        // =================================================
                         // LOGBOOK CREATION
                         // =================================================
 

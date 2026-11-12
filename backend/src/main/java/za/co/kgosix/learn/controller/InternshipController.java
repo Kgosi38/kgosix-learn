@@ -2,11 +2,20 @@
 package za.co.kgosix.learn.controller;
 
 import jakarta.validation.Valid;
+
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import za.co.kgosix.learn.dto.CreateInternshipRequest;
+import za.co.kgosix.learn.dto.InternshipHoursSummaryResponse;
 import za.co.kgosix.learn.entity.Internship;
+import za.co.kgosix.learn.service.InternshipHoursService;
 import za.co.kgosix.learn.service.InternshipService;
 
 import java.util.List;
@@ -16,20 +25,45 @@ import java.util.List;
 public class InternshipController {
 
     private final InternshipService internshipService;
+    private final InternshipHoursService internshipHoursService;
 
-    public InternshipController(InternshipService internshipService) {
+    public InternshipController(
+            InternshipService internshipService,
+            InternshipHoursService internshipHoursService
+    ) {
         this.internshipService = internshipService;
+        this.internshipHoursService = internshipHoursService;
     }
+
+    // =========================================================
+    // CREATE INTERNSHIP
+    // =========================================================
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Internship createInternship(
-            @Valid @RequestBody CreateInternshipRequest request) {
+            @Valid @RequestBody CreateInternshipRequest request
+    ) {
         return internshipService.createInternship(request);
     }
+
+    // =========================================================
+    // VIEW MY INTERNSHIPS
+    // =========================================================
 
     @GetMapping("/mine")
     public List<Internship> getMyInternships() {
         return internshipService.getMyInternships();
+    }
+
+    // =========================================================
+    // VIEW INTERNSHIP HOURS SUMMARY
+    // =========================================================
+
+    @GetMapping("/{internshipId}/hours-summary")
+    public InternshipHoursSummaryResponse getHoursSummary(
+            @PathVariable Long internshipId
+    ) {
+        return internshipHoursService.getHoursSummary(internshipId);
     }
 }
