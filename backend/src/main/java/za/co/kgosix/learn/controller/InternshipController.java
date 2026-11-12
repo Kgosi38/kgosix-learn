@@ -14,8 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import za.co.kgosix.learn.dto.CreateInternshipRequest;
 import za.co.kgosix.learn.dto.InternshipHoursSummaryResponse;
+import za.co.kgosix.learn.dto.InternshipProgressDashboardResponse;
 import za.co.kgosix.learn.entity.Internship;
 import za.co.kgosix.learn.service.InternshipHoursService;
+import za.co.kgosix.learn.service.InternshipProgressDashboardService;
 import za.co.kgosix.learn.service.InternshipService;
 
 import java.util.List;
@@ -26,13 +28,16 @@ public class InternshipController {
 
     private final InternshipService internshipService;
     private final InternshipHoursService internshipHoursService;
+    private final InternshipProgressDashboardService dashboardService;
 
     public InternshipController(
             InternshipService internshipService,
-            InternshipHoursService internshipHoursService
+            InternshipHoursService internshipHoursService,
+            InternshipProgressDashboardService dashboardService
     ) {
         this.internshipService = internshipService;
         this.internshipHoursService = internshipHoursService;
+        this.dashboardService = dashboardService;
     }
 
     // =========================================================
@@ -54,6 +59,17 @@ public class InternshipController {
     @GetMapping("/mine")
     public List<Internship> getMyInternships() {
         return internshipService.getMyInternships();
+    }
+
+    // =========================================================
+    // VIEW ORGANISATION INTERNSHIP PROGRESS DASHBOARD
+    // =========================================================
+
+    @GetMapping("/progress-dashboard")
+    public List<InternshipProgressDashboardResponse>
+    getProgressDashboard() {
+
+        return dashboardService.getProgressDashboard();
     }
 
     // =========================================================

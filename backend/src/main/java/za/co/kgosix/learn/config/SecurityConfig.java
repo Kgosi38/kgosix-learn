@@ -59,7 +59,7 @@ public class SecurityConfig {
                         ).hasRole("PLATFORM_ADMIN")
 
                         // =================================================
-                        // INTERNSHIPS
+                        // INTERNSHIP CREATION
                         // =================================================
 
                         .requestMatchers(
@@ -70,10 +70,23 @@ public class SecurityConfig {
                                 "ADMIN"
                         )
 
+                        // =================================================
+                        // MY INTERNSHIPS
+                        // =================================================
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/mine"
                         ).authenticated()
+
+                        // =================================================
+                        // INTERNSHIP PROGRESS DASHBOARD
+                        // =================================================
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/internships/progress-dashboard"
+                        ).hasRole("ADMIN")
 
                         // =================================================
                         // INTERNSHIP HOURS SUMMARY
