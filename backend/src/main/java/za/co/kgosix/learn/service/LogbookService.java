@@ -1,0 +1,471 @@
+
+package za.co.kgosix.learn.service;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import za.co.kgosix.learn.dto.CreateLogbookEntryRequest;
+import za.co.kgosix.learn.entity.Internship;
+import za.co.kgosix.learn.entity.LogbookEntry;
+import za.co.kgosix.learn.entity.User;
+import za.co.kgosix.learn.enums.InternshipStatus;
+import za.co.kgosix.learn.enums.LogbookStatus;
+import za.co.kgosix.learn.enums.UserRole;
+import za.co.kgosix.learn.repository.InternshipRepository;
+import za.co.kgosix.learn.repository.LogbookEntryRepository;
+import za.co.kgosix.learn.repository.UserRepository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+@Service
+public class LogbookService {
+
+    private final LogbookEntryRepository logbookEntryRepository;
+    private final InternshipRepository internshipRepository;
+    private final UserRepository userRepository;
+
+    public LogbookService(
+            LogbookEntryRepository logbookEntryRepository,
+            InternshipRepository internshipRepository,
+            UserRepository userRepository
+    ) {
+        this.logbookEntryRepository = logbookEntryRepository;
+        this.internshipRepository = internshipRepository;
+        this.userRepository = userRepository;
+    }
+
+    // =========================================================
+    // CREATE LOGBOOK ENTRY
+    // =========================================================
+
+    @Transactional
+    public LogbookEntry createEntry(
+            CreateLogbookEntryRequest request
+    ) {
+
+        User actor = currentUser();
+
+        if (actor.getRole() != UserRole.INTERN) {
+            throw new AccessDeniedException(
+                    "Only interns can create logbook entries"
+            );
+        }
+
+        Internship internship = internshipRepository
+                .findById(request.internshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        if (!internship.getInternId().equals(actor.getId())
+                || !internship.getOrganisationId()
+                .equals(actor.getOrganisationId())) {
+
+            throw new AccessDeniedException(
+                    "You cannot create entries for this internship"
+            );
+        }
+
+        if (internship.getStatus() != InternshipStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Logbook entries require an active internship"
+            );
+        }
+
+        LocalDate entryDate = request.entryDate();
+
+        if (entryDate.isBefore(internship.getStartDate())
+                || (internship.getEndDate() != null
+                && entryDate.isAfter(internship.getEndDate()))) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Entry date must fall within the internship period"
+            );
+        }
+
+        if (entryDate.isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Future logbook entries are not allowed"
+            );
+        }
+
+        validateEntryDetails(
+                request.activities(),
+                request.hoursWorked()
+        );
+
+        if (logbookEntryRepository
+                .existsByInternshipIdAndEntryDate(
+                        internship.getId(),
+                        entryDate
+                )) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A logbook entry already exists for this date"
+            );
+        }
+
+        LogbookEntry entry = new LogbookEntry(
+                internship.getId(),
+                entryDate,
+                request.activities().trim(),
+                request.hoursWorked()
+        );
+
+        return logbookEntryRepository.save(entry);
+    }
+
+    // =========================================================
+    // VIEW LOGBOOK ENTRIES
+    // =========================================================
+
+    @Transactional(readOnly = true)
+    public List<LogbookEntry> getEntriesForInternship(
+            Long internshipId
+    ) {
+
+        User actor = currentUser();
+
+        Internship internship = internshipRepository
+                .findById(internshipId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        boolean allowed = switch (actor.getRole()) {
+
+            case PLATFORM_ADMIN -> true;
+
+            case ADMIN -> internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+
+            case SUPERVISOR -> internship.getSupervisorId()
+                    .equals(actor.getId())
+                    && internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+
+            case INTERN -> internship.getInternId()
+                    .equals(actor.getId())
+                    && internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+        };
+
+        if (!allowed) {
+            throw new AccessDeniedException(
+                    "You cannot view entries for this internship"
+            );
+        }
+
+        return logbookEntryRepository
+                .findByInternshipIdOrderByEntryDateDesc(
+                        internshipId
+                );
+    }
+
+    // =========================================================
+    // UPDATE DRAFT OR REJECTED LOGBOOK ENTRY
+    // =========================================================
+
+    @Transactional
+    public LogbookEntry updateEntry(
+            Long entryId,
+            String activities,
+            BigDecimal hoursWorked
+    ) {
+
+        User actor = currentUser();
+
+        if (actor.getRole() != UserRole.INTERN) {
+            throw new AccessDeniedException(
+                    "Only interns can edit logbook entries"
+            );
+        }
+
+        LogbookEntry entry = logbookEntryRepository
+                .findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Logbook entry not found"
+                ));
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        if (!internship.getInternId().equals(actor.getId())
+                || !internship.getOrganisationId()
+                .equals(actor.getOrganisationId())) {
+
+            throw new AccessDeniedException(
+                    "You cannot edit this logbook entry"
+            );
+        }
+
+        if (internship.getStatus() != InternshipStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot edit entries for inactive internships"
+            );
+        }
+
+        if (entry.getStatus() != LogbookStatus.DRAFT
+                && entry.getStatus() != LogbookStatus.REJECTED) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only draft or rejected entries can be edited"
+            );
+        }
+
+        validateEntryDetails(activities, hoursWorked);
+
+        entry.updateDraft(
+                activities.trim(),
+                hoursWorked
+        );
+
+        return logbookEntryRepository.save(entry);
+    }
+
+    // =========================================================
+    // SUBMIT LOGBOOK ENTRY
+    // =========================================================
+
+    @Transactional
+    public LogbookEntry submitEntry(Long entryId) {
+
+        User actor = currentUser();
+
+        if (actor.getRole() != UserRole.INTERN) {
+            throw new AccessDeniedException(
+                    "Only interns can submit logbook entries"
+            );
+        }
+
+        LogbookEntry entry = logbookEntryRepository
+                .findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Logbook entry not found"
+                ));
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        if (!internship.getInternId().equals(actor.getId())
+                || !internship.getOrganisationId()
+                .equals(actor.getOrganisationId())) {
+
+            throw new AccessDeniedException(
+                    "You cannot submit this logbook entry"
+            );
+        }
+
+        if (internship.getStatus() != InternshipStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Cannot submit entries for inactive internships"
+            );
+        }
+
+        if (entry.getStatus() != LogbookStatus.DRAFT) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only draft entries can be submitted"
+            );
+        }
+
+        entry.submit();
+
+        return logbookEntryRepository.save(entry);
+    }
+
+    // =========================================================
+    // APPROVE LOGBOOK ENTRY
+    // =========================================================
+
+    @Transactional
+    public LogbookEntry approveEntry(Long entryId) {
+
+        User supervisor = currentUser();
+
+        if (supervisor.getRole() != UserRole.SUPERVISOR) {
+            throw new AccessDeniedException(
+                    "Only supervisors can approve logbook entries"
+            );
+        }
+
+        LogbookEntry entry = logbookEntryRepository
+                .findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Logbook entry not found"
+                ));
+
+        validateAssignedSupervisor(supervisor, entry);
+
+        if (entry.getStatus() != LogbookStatus.SUBMITTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only submitted entries can be approved"
+            );
+        }
+
+        entry.approve();
+
+        return logbookEntryRepository.save(entry);
+    }
+
+    // =========================================================
+    // REJECT LOGBOOK ENTRY
+    // =========================================================
+
+    @Transactional
+    public LogbookEntry rejectEntry(
+            Long entryId,
+            String feedback
+    ) {
+
+        User supervisor = currentUser();
+
+        if (supervisor.getRole() != UserRole.SUPERVISOR) {
+            throw new AccessDeniedException(
+                    "Only supervisors can reject logbook entries"
+            );
+        }
+
+        LogbookEntry entry = logbookEntryRepository
+                .findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Logbook entry not found"
+                ));
+
+        validateAssignedSupervisor(supervisor, entry);
+
+        if (entry.getStatus() != LogbookStatus.SUBMITTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only submitted entries can be rejected"
+            );
+        }
+
+        if (feedback == null || feedback.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Rejection feedback is required"
+            );
+        }
+
+        if (feedback.length() > 10000) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Rejection feedback is too long"
+            );
+        }
+
+        entry.reject(feedback);
+
+        return logbookEntryRepository.save(entry);
+    }
+
+    // =========================================================
+    // VALIDATE LOGBOOK ENTRY DETAILS
+    // =========================================================
+
+    private void validateEntryDetails(
+            String activities,
+            BigDecimal hoursWorked
+    ) {
+
+        if (activities == null
+                || activities.isBlank()
+                || activities.length() > 10000
+                || hoursWorked == null
+                || hoursWorked.signum() <= 0
+                || hoursWorked.compareTo(
+                new BigDecimal("24.00")
+        ) > 0
+                || hoursWorked.scale() > 2) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid logbook entry details"
+            );
+        }
+    }
+
+    // =========================================================
+    // VERIFY SUPERVISOR ASSIGNMENT
+    // =========================================================
+
+    private void validateAssignedSupervisor(
+            User supervisor,
+            LogbookEntry entry
+    ) {
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        if (!internship.getSupervisorId()
+                .equals(supervisor.getId())
+                || !internship.getOrganisationId()
+                .equals(supervisor.getOrganisationId())) {
+
+            throw new AccessDeniedException(
+                    "You are not assigned to supervise this internship"
+            );
+        }
+    }
+
+    // =========================================================
+    // GET CURRENT AUTHENTICATED USER
+    // =========================================================
+
+    private User currentUser() {
+
+        Authentication authentication =
+                SecurityContextHolder
+                        .getContext()
+                        .getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()) {
+
+            throw new AccessDeniedException(
+                    "Authentication required"
+            );
+        }
+
+        return userRepository
+                .findByEmailIgnoreCase(authentication.getName())
+                .filter(User::isEnabled)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Active user not found"
+                ));
+    }
+}

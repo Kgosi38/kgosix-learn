@@ -35,40 +35,81 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(authorize -> authorize
 
-                        // Public health endpoint
+                        // PUBLIC ENDPOINTS
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/health"
                         ).permitAll()
 
-                        // CSRF token endpoint
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/csrf"
                         ).permitAll()
 
-                        // Organisation management
+                        // PLATFORM ADMIN
+
                         .requestMatchers(
                                 "/api/organisations",
                                 "/api/organisations/**"
                         ).hasRole("PLATFORM_ADMIN")
 
-                        // Internship creation
+                        // INTERNSHIPS
+
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/internships"
-                        ).hasAnyRole(
-                                "PLATFORM_ADMIN",
-                                "ADMIN"
-                        )
+                        ).hasAnyRole("PLATFORM_ADMIN", "ADMIN")
 
-                        // Internship listing
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/mine"
                         ).authenticated()
 
-                        // Deny endpoints not explicitly configured
+                        // LOGBOOK CREATION
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/logbook-entries"
+                        ).hasRole("INTERN")
+
+                        // LOGBOOK VISIBILITY
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/logbook-entries/internship/*"
+                        ).authenticated()
+
+                        // LOGBOOK EDITING
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/logbook-entries/*"
+                        ).hasRole("INTERN")
+
+                        // LOGBOOK SUBMISSION
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/logbook-entries/*/submit"
+                        ).hasRole("INTERN")
+
+                        // SUPERVISOR APPROVAL
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/logbook-entries/*/approve"
+                        ).hasRole("SUPERVISOR")
+
+                        // SUPERVISOR REJECTION
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/logbook-entries/*/reject"
+                        ).hasRole("SUPERVISOR")
+
+                        // DENY EVERYTHING ELSE
+
                         .anyRequest().denyAll()
                 )
 

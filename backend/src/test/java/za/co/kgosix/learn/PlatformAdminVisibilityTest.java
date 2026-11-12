@@ -2,6 +2,7 @@
 package za.co.kgosix.learn;
 
 import org.junit.jupiter.api.Test;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,6 +21,7 @@ import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -60,6 +62,7 @@ class PlatformAdminVisibilityTest {
             String name,
             String email
     ) {
+
         Organisation organisation = new Organisation();
         organisation.setName(name);
         organisation.setContactEmail(email);
@@ -73,6 +76,7 @@ class PlatformAdminVisibilityTest {
             String email,
             UserRole role
     ) {
+
         User user = new User(
                 organisationId,
                 name,
@@ -90,6 +94,7 @@ class PlatformAdminVisibilityTest {
             Long supervisorId,
             String title
     ) {
+
         Internship internship = new Internship(
                 organisationId,
                 internId,
@@ -106,84 +111,120 @@ class PlatformAdminVisibilityTest {
     void platformAdminCanViewInternshipsAcrossOrganisations()
             throws Exception {
 
-        // Create a platform administrator with no organisation
+        String suffix = UUID.randomUUID().toString();
+
+        // Create platform administrator.
+
         User platformAdmin = createUser(
                 null,
                 "Platform Administrator",
-                "platform-visibility@example.test",
+                "platform-visibility-" + suffix + "@example.test",
                 UserRole.PLATFORM_ADMIN
         );
 
-        // Create two separate organisations
+        // Create two separate organisations.
+
         Organisation organisationA = createOrganisation(
                 "Platform Visibility Organisation A",
-                "platform-org-a@example.test"
+                "platform-org-a-" + suffix + "@example.test"
         );
 
         Organisation organisationB = createOrganisation(
                 "Platform Visibility Organisation B",
-                "platform-org-b@example.test"
+                "platform-org-b-" + suffix + "@example.test"
         );
 
-        // Create Organisation A's intern and supervisor
+        // Create users for Organisation A.
+
         User internA = createUser(
                 organisationA.getId(),
                 "Intern A",
-                "platform-intern-a@example.test",
+                "platform-intern-a-" + suffix + "@example.test",
                 UserRole.INTERN
         );
 
         User supervisorA = createUser(
                 organisationA.getId(),
                 "Supervisor A",
-                "platform-supervisor-a@example.test",
+                "platform-supervisor-a-" + suffix + "@example.test",
                 UserRole.SUPERVISOR
         );
 
-        // Create Organisation B's intern and supervisor
+        // Create users for Organisation B.
+
         User internB = createUser(
                 organisationB.getId(),
                 "Intern B",
-                "platform-intern-b@example.test",
+                "platform-intern-b-" + suffix + "@example.test",
                 UserRole.INTERN
         );
 
         User supervisorB = createUser(
                 organisationB.getId(),
                 "Supervisor B",
-                "platform-supervisor-b@example.test",
+                "platform-supervisor-b-" + suffix + "@example.test",
                 UserRole.SUPERVISOR
         );
 
-        // Create one internship for each organisation
-        createInternship(
+        // Create an internship in each organisation.
+
+        Internship internshipA = createInternship(
                 organisationA.getId(),
                 internA.getId(),
                 supervisorA.getId(),
                 "Organisation A Internship"
         );
 
-        createInternship(
+        Internship internshipB = createInternship(
                 organisationB.getId(),
                 internB.getId(),
                 supervisorB.getId(),
                 "Organisation B Internship"
         );
 
-        // Platform admin should see both internships
+        // Verify the platform administrator can see both
+        // internships, even when other records exist.
+
         mockMvc()
-                .perform(get("/api/internships/mine")
-                        .with(httpBasic(
-                                platformAdmin.getEmail(),
-                                PASSWORD
-                        )))
+                .perform(
+                        get("/api/internships/mine")
+                                .with(httpBasic(
+                                        platformAdmin.getEmail(),
+                                        PASSWORD
+                                ))
+                )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath(
-                        "$[?(@.title == 'Organisation A Internship')]"
-                ).isNotEmpty())
-                .andExpect(jsonPath(
-                        "$[?(@.title == 'Organisation B Internship')]"
-                ).isNotEmpty());
+
+                .andExpect(
+                        jsonPath(
+                                "$[?(@.id == "
+                                        + internshipA.getId()
+                                        + ")]"
+                        ).isNotEmpty()
+                )
+
+                .andExpect(
+                        jsonPath(
+                                "$[?(@.id == "
+                                        + internshipB.getId()
+                                        + ")]"
+                        ).isNotEmpty()
+                )
+
+                .andExpect(
+                        jsonPath(
+                                "$[?(@.organisationId == "
+                                        + organisationA.getId()
+                                        + ")]"
+                        ).isNotEmpty()
+                )
+
+                .andExpect(
+                        jsonPath(
+                                "$[?(@.organisationId == "
+                                        + organisationB.getId()
+                                        + ")]"
+                        ).isNotEmpty()
+                );
     }
 }
