@@ -19,8 +19,10 @@ import za.co.kgosix.learn.entity.Internship;
 import za.co.kgosix.learn.entity.LogbookEntry;
 import za.co.kgosix.learn.entity.Organisation;
 import za.co.kgosix.learn.entity.User;
+import za.co.kgosix.learn.enums.LogbookAuditAction;
 import za.co.kgosix.learn.enums.UserRole;
 import za.co.kgosix.learn.repository.InternshipRepository;
+import za.co.kgosix.learn.repository.LogbookAuditEventRepository;
 import za.co.kgosix.learn.repository.LogbookEntryRepository;
 import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
@@ -58,6 +60,9 @@ class LogbookCommittedVersionIntegrationTest {
 
     @Autowired
     private LogbookEntryRepository logbookEntryRepository;
+
+    @Autowired
+    private LogbookAuditEventRepository auditRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -222,7 +227,7 @@ class LogbookCommittedVersionIntegrationTest {
                 .andExpect(jsonPath("$.version")
                         .value(originalVersion + 1));
 
-        // Verify the committed update in a separate transaction.
+        // Verify the committed update and its audit event.
 
         transactionTemplate().executeWithoutResult(status -> {
 
@@ -238,6 +243,23 @@ class LogbookCommittedVersionIntegrationTest {
             assertEquals(
                     originalVersion + 1,
                     saved.getVersion()
+            );
+
+            var events = auditRepository
+                    .findByLogbookEntryIdOrderByCreatedAtAscIdAsc(
+                            fixture.entryId()
+                    );
+
+            assertEquals(1, events.size());
+
+            assertEquals(
+                    LogbookAuditAction.UPDATED,
+                    events.get(0).getAction()
+            );
+
+            assertEquals(
+                    saved.getVersion(),
+                    events.get(0).getEntryVersion()
             );
         });
 
@@ -281,6 +303,20 @@ class LogbookCommittedVersionIntegrationTest {
                     originalVersion + 1,
                     saved.getVersion()
             );
+
+            // A rejected stale request must not add an audit event.
+
+            var events = auditRepository
+                    .findByLogbookEntryIdOrderByCreatedAtAscIdAsc(
+                            fixture.entryId()
+                    );
+
+            assertEquals(1, events.size());
+
+            assertEquals(
+                    LogbookAuditAction.UPDATED,
+                    events.get(0).getAction()
+            );
         });
     }
 
@@ -297,8 +333,6 @@ class LogbookCommittedVersionIntegrationTest {
 
         transactionTemplate().executeWithoutResult(status -> {
 
-            // Delete logbook entries first.
-
             internshipRepository.findAll().stream()
                     .filter(internship ->
                             testOrganisationId.equals(
@@ -306,11 +340,25 @@ class LogbookCommittedVersionIntegrationTest {
                             ))
                     .forEach(internship -> {
 
-                        logbookEntryRepository
+                        var entries = logbookEntryRepository
                                 .findByInternshipIdOrderByEntryDateDesc(
                                         internship.getId()
-                                )
-                                .forEach(logbookEntryRepository::delete);
+                                );
+
+                        for (LogbookEntry entry : entries) {
+
+                            // Delete audit events before their parent entry.
+
+                            auditRepository
+                                    .findByLogbookEntryIdOrderByCreatedAtAscIdAsc(
+                                            entry.getId()
+                                    )
+                                    .forEach(auditRepository::delete);
+
+                            auditRepository.flush();
+
+                            logbookEntryRepository.delete(entry);
+                        }
 
                         logbookEntryRepository.flush();
 
@@ -319,7 +367,7 @@ class LogbookCommittedVersionIntegrationTest {
 
             internshipRepository.flush();
 
-            // Delete users belonging to the test organisation.
+            // Delete users after their audit records.
 
             userRepository.findAll().stream()
                     .filter(user ->
@@ -330,7 +378,7 @@ class LogbookCommittedVersionIntegrationTest {
 
             userRepository.flush();
 
-            // Delete the test organisation last.
+            // Delete the organisation last.
 
             organisationRepository.deleteById(testOrganisationId);
 

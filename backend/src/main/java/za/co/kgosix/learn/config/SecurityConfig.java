@@ -35,7 +35,9 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(authorize -> authorize
 
+                        // =================================================
                         // PUBLIC ENDPOINTS
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -47,68 +49,103 @@ public class SecurityConfig {
                                 "/api/csrf"
                         ).permitAll()
 
+                        // =================================================
                         // PLATFORM ADMIN
+                        // =================================================
 
                         .requestMatchers(
                                 "/api/organisations",
                                 "/api/organisations/**"
                         ).hasRole("PLATFORM_ADMIN")
 
+                        // =================================================
                         // INTERNSHIPS
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/internships"
-                        ).hasAnyRole("PLATFORM_ADMIN", "ADMIN")
+                        ).hasAnyRole(
+                                "PLATFORM_ADMIN",
+                                "ADMIN"
+                        )
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/mine"
                         ).authenticated()
 
+                        // =================================================
                         // LOGBOOK CREATION
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // LOGBOOK VISIBILITY
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/logbook-entries/internship/*"
                         ).authenticated()
 
+                        // =================================================
+                        // LOGBOOK AUDIT HISTORY
+                        // =================================================
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/logbook-entries/*/audit-history"
+                        ).hasAnyRole(
+                                "PLATFORM_ADMIN",
+                                "ADMIN",
+                                "SUPERVISOR",
+                                "INTERN"
+                        )
+
+                        // =================================================
                         // LOGBOOK EDITING
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/logbook-entries/*"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // LOGBOOK SUBMISSION
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/submit"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // SUPERVISOR APPROVAL
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/approve"
                         ).hasRole("SUPERVISOR")
 
+                        // =================================================
                         // SUPERVISOR REJECTION
+                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/reject"
                         ).hasRole("SUPERVISOR")
 
+                        // =================================================
                         // DENY EVERYTHING ELSE
+                        // =================================================
 
                         .anyRequest().denyAll()
                 )

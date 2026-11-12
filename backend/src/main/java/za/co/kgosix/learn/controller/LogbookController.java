@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import za.co.kgosix.learn.dto.CreateLogbookEntryRequest;
+import za.co.kgosix.learn.dto.LogbookAuditEventResponse;
 import za.co.kgosix.learn.dto.LogbookEntryResponse;
 import za.co.kgosix.learn.dto.RejectLogbookEntryRequest;
 import za.co.kgosix.learn.dto.UpdateLogbookEntryRequest;
@@ -32,7 +33,9 @@ public class LogbookController {
         this.logbookService = logbookService;
     }
 
+    // =========================================================
     // CREATE LOGBOOK ENTRY
+    // =========================================================
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,7 +48,9 @@ public class LogbookController {
         return LogbookEntryResponse.fromEntity(entry);
     }
 
+    // =========================================================
     // VIEW LOGBOOK ENTRIES
+    // =========================================================
 
     @GetMapping("/internship/{internshipId}")
     public List<LogbookEntryResponse> getEntriesForInternship(
@@ -59,7 +64,21 @@ public class LogbookController {
                 .toList();
     }
 
+    // =========================================================
+    // VIEW LOGBOOK AUDIT HISTORY
+    // =========================================================
+
+    @GetMapping("/{entryId}/audit-history")
+    public List<LogbookAuditEventResponse> getAuditHistory(
+            @PathVariable Long entryId
+    ) {
+
+        return logbookService.getAuditHistory(entryId);
+    }
+
+    // =========================================================
     // UPDATE DRAFT OR REJECTED LOGBOOK ENTRY
+    // =========================================================
 
     @PutMapping("/{entryId}")
     public LogbookEntryResponse updateEntry(
@@ -77,7 +96,9 @@ public class LogbookController {
         return LogbookEntryResponse.fromEntity(entry);
     }
 
+    // =========================================================
     // SUBMIT LOGBOOK ENTRY
+    // =========================================================
 
     @PostMapping("/{entryId}/submit")
     public LogbookEntryResponse submitEntry(
@@ -89,7 +110,9 @@ public class LogbookController {
         return LogbookEntryResponse.fromEntity(entry);
     }
 
+    // =========================================================
     // APPROVE LOGBOOK ENTRY
+    // =========================================================
 
     @PostMapping("/{entryId}/approve")
     public LogbookEntryResponse approveEntry(
@@ -101,7 +124,9 @@ public class LogbookController {
         return LogbookEntryResponse.fromEntity(entry);
     }
 
+    // =========================================================
     // REJECT LOGBOOK ENTRY
+    // =========================================================
 
     @PostMapping("/{entryId}/reject")
     public LogbookEntryResponse rejectEntry(

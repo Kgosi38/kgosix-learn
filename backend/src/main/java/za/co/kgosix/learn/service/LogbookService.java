@@ -10,13 +10,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import za.co.kgosix.learn.dto.CreateLogbookEntryRequest;
+import za.co.kgosix.learn.dto.LogbookAuditEventResponse;
 import za.co.kgosix.learn.entity.Internship;
+import za.co.kgosix.learn.entity.LogbookAuditEvent;
 import za.co.kgosix.learn.entity.LogbookEntry;
 import za.co.kgosix.learn.entity.User;
 import za.co.kgosix.learn.enums.InternshipStatus;
+import za.co.kgosix.learn.enums.LogbookAuditAction;
 import za.co.kgosix.learn.enums.LogbookStatus;
 import za.co.kgosix.learn.enums.UserRole;
 import za.co.kgosix.learn.repository.InternshipRepository;
+import za.co.kgosix.learn.repository.LogbookAuditEventRepository;
 import za.co.kgosix.learn.repository.LogbookEntryRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
@@ -28,15 +32,18 @@ import java.util.List;
 public class LogbookService {
 
     private final LogbookEntryRepository logbookEntryRepository;
+    private final LogbookAuditEventRepository auditRepository;
     private final InternshipRepository internshipRepository;
     private final UserRepository userRepository;
 
     public LogbookService(
             LogbookEntryRepository logbookEntryRepository,
+            LogbookAuditEventRepository auditRepository,
             InternshipRepository internshipRepository,
             UserRepository userRepository
     ) {
         this.logbookEntryRepository = logbookEntryRepository;
+        this.auditRepository = auditRepository;
         this.internshipRepository = internshipRepository;
         this.userRepository = userRepository;
     }
@@ -124,7 +131,17 @@ public class LogbookService {
                 request.hoursWorked()
         );
 
-        return logbookEntryRepository.save(entry);
+        entry = logbookEntryRepository.saveAndFlush(entry);
+
+        recordAudit(
+                entry,
+                actor,
+                LogbookAuditAction.CREATED,
+                null,
+                null
+        );
+
+        return entry;
     }
 
     // =========================================================
@@ -176,6 +193,64 @@ public class LogbookService {
     }
 
     // =========================================================
+    // VIEW LOGBOOK AUDIT HISTORY
+    // =========================================================
+
+    @Transactional(readOnly = true)
+    public List<LogbookAuditEventResponse> getAuditHistory(
+            Long entryId
+    ) {
+
+        User actor = currentUser();
+
+        LogbookEntry entry = logbookEntryRepository
+                .findById(entryId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Logbook entry not found"
+                ));
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        boolean allowed = switch (actor.getRole()) {
+
+            case PLATFORM_ADMIN -> true;
+
+            case ADMIN -> internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+
+            case SUPERVISOR -> internship.getSupervisorId()
+                    .equals(actor.getId())
+                    && internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+
+            case INTERN -> internship.getInternId()
+                    .equals(actor.getId())
+                    && internship.getOrganisationId()
+                    .equals(actor.getOrganisationId());
+        };
+
+        if (!allowed) {
+            throw new AccessDeniedException(
+                    "You cannot view this logbook audit history"
+            );
+        }
+
+        return auditRepository
+                .findByLogbookEntryIdOrderByCreatedAtAscIdAsc(
+                        entryId
+                )
+                .stream()
+                .map(LogbookAuditEventResponse::fromEntity)
+                .toList();
+    }
+
+    // =========================================================
     // UPDATE DRAFT OR REJECTED LOGBOOK ENTRY
     // =========================================================
 
@@ -209,8 +284,6 @@ public class LogbookService {
                         "Internship not found"
                 ));
 
-        // Verify ownership before exposing version information.
-
         if (!internship.getInternId().equals(actor.getId())
                 || !internship.getOrganisationId()
                 .equals(actor.getOrganisationId())) {
@@ -236,8 +309,6 @@ public class LogbookService {
             );
         }
 
-        // Reject outdated client versions.
-
         if (expectedVersion == null
                 || expectedVersion < 0) {
 
@@ -257,15 +328,24 @@ public class LogbookService {
 
         validateEntryDetails(activities, hoursWorked);
 
+        LogbookStatus previousStatus = entry.getStatus();
+
         entry.updateDraft(
                 activities.trim(),
                 hoursWorked
         );
 
-        // Flush inside the transaction so Hibernate can
-        // detect database-level optimistic locking conflicts.
+        entry = logbookEntryRepository.saveAndFlush(entry);
 
-        return logbookEntryRepository.saveAndFlush(entry);
+        recordAudit(
+                entry,
+                actor,
+                LogbookAuditAction.UPDATED,
+                previousStatus,
+                null
+        );
+
+        return entry;
     }
 
     // =========================================================
@@ -320,9 +400,21 @@ public class LogbookService {
             );
         }
 
+        LogbookStatus previousStatus = entry.getStatus();
+
         entry.submit();
 
-        return logbookEntryRepository.save(entry);
+        entry = logbookEntryRepository.saveAndFlush(entry);
+
+        recordAudit(
+                entry,
+                actor,
+                LogbookAuditAction.SUBMITTED,
+                previousStatus,
+                null
+        );
+
+        return entry;
     }
 
     // =========================================================
@@ -356,9 +448,21 @@ public class LogbookService {
             );
         }
 
+        LogbookStatus previousStatus = entry.getStatus();
+
         entry.approve();
 
-        return logbookEntryRepository.save(entry);
+        entry = logbookEntryRepository.saveAndFlush(entry);
+
+        recordAudit(
+                entry,
+                supervisor,
+                LogbookAuditAction.APPROVED,
+                previousStatus,
+                null
+        );
+
+        return entry;
     }
 
     // =========================================================
@@ -409,9 +513,46 @@ public class LogbookService {
             );
         }
 
+        LogbookStatus previousStatus = entry.getStatus();
+
         entry.reject(feedback);
 
-        return logbookEntryRepository.save(entry);
+        entry = logbookEntryRepository.saveAndFlush(entry);
+
+        recordAudit(
+                entry,
+                supervisor,
+                LogbookAuditAction.REJECTED,
+                previousStatus,
+                feedback
+        );
+
+        return entry;
+    }
+
+    // =========================================================
+    // RECORD AUDIT EVENT
+    // =========================================================
+
+    private void recordAudit(
+            LogbookEntry entry,
+            User actor,
+            LogbookAuditAction action,
+            LogbookStatus previousStatus,
+            String feedback
+    ) {
+
+        LogbookAuditEvent auditEvent = new LogbookAuditEvent(
+                entry.getId(),
+                actor.getId(),
+                action,
+                previousStatus,
+                entry.getStatus(),
+                entry.getVersion(),
+                feedback
+        );
+
+        auditRepository.save(auditEvent);
     }
 
     // =========================================================
