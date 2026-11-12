@@ -36,6 +36,10 @@ public class InternshipService {
         this.userRepository = userRepository;
     }
 
+    // =========================================================
+    // CREATE INTERNSHIP
+    // =========================================================
+
     @Transactional
     public Internship createInternship(
             CreateInternshipRequest request
@@ -131,19 +135,25 @@ public class InternshipService {
             );
         }
 
-        // Create the internship.
+        // Create the internship, including its optional
+        // required hours target.
         Internship internship = new Internship(
                 request.organisationId(),
                 intern.getId(),
                 supervisor.getId(),
                 request.title().trim(),
                 request.startDate(),
-                request.endDate()
+                request.endDate(),
+                request.requiredHours()
         );
 
         // Save to PostgreSQL.
         return internshipRepository.save(internship);
     }
+
+    // =========================================================
+    // GET MY INTERNSHIPS
+    // =========================================================
 
     @Transactional(readOnly = true)
     public List<Internship> getMyInternships() {
@@ -171,6 +181,10 @@ public class InternshipService {
                     );
         };
     }
+
+    // =========================================================
+    // GET CURRENT AUTHENTICATED USER
+    // =========================================================
 
     private User currentUser() {
 
