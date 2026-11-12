@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import za.co.kgosix.learn.dto.InternshipHoursSummaryResponse;
 import za.co.kgosix.learn.entity.Internship;
 import za.co.kgosix.learn.entity.User;
+import za.co.kgosix.learn.enums.InternshipProgressStatus;
 import za.co.kgosix.learn.enums.LogbookStatus;
 import za.co.kgosix.learn.repository.InternshipRepository;
 import za.co.kgosix.learn.repository.LogbookEntryRepository;
@@ -134,6 +135,32 @@ public class InternshipHoursService {
                     .min(ONE_HUNDRED);
         }
 
+        // Determine progress status from approved hours.
+
+        InternshipProgressStatus progressStatus;
+
+        if (requiredHours == null
+                || requiredHours.signum() <= 0) {
+
+            progressStatus =
+                    InternshipProgressStatus.NOT_CONFIGURED;
+
+        } else if (approvedHours.signum() == 0) {
+
+            progressStatus =
+                    InternshipProgressStatus.NOT_STARTED;
+
+        } else if (approvedHours.compareTo(requiredHours) >= 0) {
+
+            progressStatus =
+                    InternshipProgressStatus.COMPLETED;
+
+        } else {
+
+            progressStatus =
+                    InternshipProgressStatus.IN_PROGRESS;
+        }
+
         return new InternshipHoursSummaryResponse(
                 internshipId,
                 requiredHours,
@@ -142,7 +169,8 @@ public class InternshipHoursService {
                 draftHours,
                 rejectedHours,
                 remainingHours,
-                completionPercentage
+                completionPercentage,
+                progressStatus
         );
     }
 

@@ -184,8 +184,6 @@ class InternshipHoursSummaryIntegrationTest {
                     new BigDecimal(hours)
             );
 
-            // Set up an entry in the required workflow state.
-            // This is test-only fixture setup.
             ReflectionTestUtils.setField(
                     entry,
                     "status",
@@ -203,7 +201,7 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     // =========================================================
-    // HOURS CALCULATIONS
+    // HOURS CALCULATIONS AND PROGRESS STATUS
     // =========================================================
 
     @Test
@@ -236,7 +234,8 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(jsonPath("$.rejectedHours").value(2.0))
                 .andExpect(jsonPath("$.requiredHours").value(100.0))
                 .andExpect(jsonPath("$.remainingHours").value(86.0))
-                .andExpect(jsonPath("$.completionPercentage").value(14.0));
+                .andExpect(jsonPath("$.completionPercentage").value(14.0))
+                .andExpect(jsonPath("$.progressStatus").value("IN_PROGRESS"));
     }
 
     @Test
@@ -259,7 +258,8 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(jsonPath("$.draftHours").value(0))
                 .andExpect(jsonPath("$.rejectedHours").value(0))
                 .andExpect(jsonPath("$.remainingHours").value(480.0))
-                .andExpect(jsonPath("$.completionPercentage").value(0));
+                .andExpect(jsonPath("$.completionPercentage").value(0))
+                .andExpect(jsonPath("$.progressStatus").value("NOT_STARTED"));
     }
 
     @Test
@@ -286,7 +286,8 @@ class InternshipHoursSummaryIntegrationTest {
                 ))
                 .andExpect(jsonPath("$.completionPercentage").value(
                         org.hamcrest.Matchers.nullValue()
-                ));
+                ))
+                .andExpect(jsonPath("$.progressStatus").value("NOT_CONFIGURED"));
     }
 
     @Test
@@ -309,7 +310,33 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvedHours").value(16.0))
                 .andExpect(jsonPath("$.remainingHours").value(0))
-                .andExpect(jsonPath("$.completionPercentage").value(100.0));
+                .andExpect(jsonPath("$.completionPercentage").value(100.0))
+                .andExpect(jsonPath("$.progressStatus").value("COMPLETED"));
+    }
+
+    @Test
+    void exactlyRequiredHoursReturnsCompleted() throws Exception {
+
+        Fixture fixture = createFixture(
+                new BigDecimal("16.00")
+        );
+
+        addEntry(fixture, 2, "8.00", LogbookStatus.APPROVED);
+        addEntry(fixture, 1, "8.00", LogbookStatus.APPROVED);
+
+        mockMvc.perform(
+                        get(hoursUrl(fixture.internship().getId()))
+                                .with(httpBasic(
+                                        fixture.intern().getEmail(),
+                                        PASSWORD
+                                ))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requiredHours").value(16.0))
+                .andExpect(jsonPath("$.approvedHours").value(16.0))
+                .andExpect(jsonPath("$.remainingHours").value(0))
+                .andExpect(jsonPath("$.completionPercentage").value(100.0))
+                .andExpect(jsonPath("$.progressStatus").value("COMPLETED"));
     }
 
     // =========================================================

@@ -1,6 +1,8 @@
 
 package za.co.kgosix.learn.dto;
 
+import za.co.kgosix.learn.enums.InternshipProgressStatus;
+
 import java.math.BigDecimal;
 
 public record InternshipHoursSummaryResponse(
@@ -11,6 +13,7 @@ public record InternshipHoursSummaryResponse(
         BigDecimal draftHours,
         BigDecimal rejectedHours,
         BigDecimal remainingHours,
-        BigDecimal completionPercentage
+        BigDecimal completionPercentage,
+        InternshipProgressStatus progressStatus
 ) {
 }
