@@ -1,10 +1,13 @@
 
 package za.co.kgosix.learn.service;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import za.co.kgosix.learn.dto.CreateOrganisationRequest;
+import za.co.kgosix.learn.dto.UpdateOrganisationRequest;
 import za.co.kgosix.learn.entity.Organisation;
 import za.co.kgosix.learn.repository.OrganisationRepository;
 
@@ -38,4 +41,25 @@ public class OrganisationService {
 
         return organisationRepository.save(organisation);
     }
+
+    @Transactional
+    public Organisation updateOrganisation(
+            Long organisationId,
+            UpdateOrganisationRequest request) {
+
+        Organisation organisation = organisationRepository
+                .findById(organisationId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Organisation not found"
+                ));
+
+        organisation.setName(request.name().trim());
+        organisation.setContactEmail(
+                request.contactEmail().trim()
+        );
+
+        return organisationRepository.save(organisation);
+    }
 }
+

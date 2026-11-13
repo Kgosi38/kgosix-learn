@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   createOrganisation,
   getOrganisations,
+  updateOrganisation,
 } from '../../services/organisationService'
 import type { Organisation } from '../../types/organisation'
 import './OrganisationManagement.css'
@@ -28,6 +29,9 @@ export default function OrganisationManagement() {
   const [error, setError] = useState('')
 
   const [showForm, setShowForm] = useState(false)
+  const [editingOrganisation, setEditingOrganisation] =
+    useState<Organisation | null>(null)
+
   const [name, setName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -67,6 +71,41 @@ export default function OrganisationManagement() {
     }
   }, [])
 
+  function resetForm() {
+    setShowForm(false)
+    setEditingOrganisation(null)
+    setName('')
+    setContactEmail('')
+    setFormError('')
+  }
+
+  function handleAddClick() {
+    if (isSubmitting) return
+
+    if (showForm && !editingOrganisation) {
+      resetForm()
+      return
+    }
+
+    setEditingOrganisation(null)
+    setName('')
+    setContactEmail('')
+    setFormError('')
+    setSuccessMessage('')
+    setShowForm(true)
+  }
+
+  function handleEditClick(organisation: Organisation) {
+    if (isSubmitting) return
+
+    setEditingOrganisation(organisation)
+    setName(organisation.name)
+    setContactEmail(organisation.contactEmail)
+    setFormError('')
+    setSuccessMessage('')
+    setShowForm(true)
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -101,25 +140,48 @@ export default function OrganisationManagement() {
     setIsSubmitting(true)
 
     try {
-      const created = await createOrganisation({
-        name: trimmedName,
-        contactEmail: trimmedEmail,
-      })
+      if (editingOrganisation) {
+        const updated = await updateOrganisation(
+          editingOrganisation.id,
+          {
+            name: trimmedName,
+            contactEmail: trimmedEmail,
+          }
+        )
 
-      setOrganisations(previous => [...previous, created])
-      setName('')
-      setContactEmail('')
-      setSearch('')
-      setShowForm(false)
+        setOrganisations(previous =>
+          previous.map(organisation =>
+            organisation.id === updated.id
+              ? updated
+              : organisation
+          )
+        )
 
-      setSuccessMessage(
-        `${created.name} was registered successfully.`
-      )
+        resetForm()
+        setSuccessMessage(
+          `${updated.name} was updated successfully.`
+        )
+      } else {
+        const created = await createOrganisation({
+          name: trimmedName,
+          contactEmail: trimmedEmail,
+        })
+
+        setOrganisations(previous => [...previous, created])
+        setSearch('')
+        resetForm()
+
+        setSuccessMessage(
+          `${created.name} was registered successfully.`
+        )
+      }
     } catch (err) {
       setFormError(
         err instanceof Error
           ? err.message
-          : 'Unable to register organisation.'
+          : editingOrganisation
+            ? 'Unable to update organisation.'
+            : 'Unable to register organisation.'
       )
     } finally {
       setIsSubmitting(false)
@@ -145,16 +207,16 @@ export default function OrganisationManagement() {
           <button
             type="button"
             className={`organisation-button ${
-              showForm ? 'organisation-button-secondary' : ''
+              showForm && !editingOrganisation
+                ? 'organisation-button-secondary'
+                : ''
             }`}
             disabled={isSubmitting}
-            onClick={() => {
-              setShowForm(previous => !previous)
-              setFormError('')
-              setSuccessMessage('')
-            }}
+            onClick={handleAddClick}
           >
-            {showForm ? 'Cancel' : '+ Add Organisation'}
+            {showForm && !editingOrganisation
+              ? 'Cancel'
+              : '+ Add Organisation'}
           </button>
         </div>
 
@@ -169,14 +231,19 @@ export default function OrganisationManagement() {
 
         {showForm && (
           <form className="organisation-form" onSubmit={handleSubmit}>
-            <h3>Register a new organisation</h3>
+            <h3>
+              {editingOrganisation
+                ? `Edit ${editingOrganisation.name}`
+                : 'Register a new organisation'}
+            </h3>
 
             <div className="organisation-form-field">
-              <label htmlFor="new-organisation-name">
+              <label htmlFor="organisation-form-name">
                 Organisation name
               </label>
+
               <input
-                id="new-organisation-name"
+                id="organisation-form-name"
                 className="organisation-input"
                 type="text"
                 value={name}
@@ -189,11 +256,12 @@ export default function OrganisationManagement() {
             </div>
 
             <div className="organisation-form-field">
-              <label htmlFor="new-organisation-email">
+              <label htmlFor="organisation-form-email">
                 Contact email
               </label>
+
               <input
-                id="new-organisation-email"
+                id="organisation-form-email"
                 className="organisation-input"
                 type="email"
                 value={contactEmail}
@@ -214,15 +282,30 @@ export default function OrganisationManagement() {
               </p>
             )}
 
-            <button
-              type="submit"
-              className="organisation-button"
-              disabled={isSubmitting}
-            >
-              {isSubmitting
-                ? 'Registering...'
-                : 'Register Organisation'}
-            </button>
+            <div className="organisation-form-actions">
+              <button
+                type="submit"
+                className="organisation-button"
+                disabled={isSubmitting}
+              >
+                {isSubmitting
+                  ? 'Saving...'
+                  : editingOrganisation
+                    ? 'Save Changes'
+                    : 'Register Organisation'}
+              </button>
+
+              {editingOrganisation && (
+                <button
+                  type="button"
+                  className="organisation-button organisation-button-secondary"
+                  disabled={isSubmitting}
+                  onClick={resetForm}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         )}
 
@@ -291,6 +374,7 @@ export default function OrganisationManagement() {
                     <th scope="col">Organisation</th>
                     <th scope="col">Contact email</th>
                     <th scope="col">Registered</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
 
@@ -298,11 +382,28 @@ export default function OrganisationManagement() {
                   {filteredOrganisations.map(organisation => (
                     <tr key={organisation.id}>
                       <td>#{organisation.id}</td>
+
                       <td className="organisation-name">
                         {organisation.name}
                       </td>
+
                       <td>{organisation.contactEmail}</td>
+
                       <td>{formatDate(organisation.createdAt)}</td>
+
+                      <td>
+                        <button
+                          type="button"
+                          className="organisation-button organisation-button-secondary"
+                          disabled={isSubmitting}
+                          onClick={() =>
+                            handleEditClick(organisation)
+                          }
+                          aria-label={`Edit ${organisation.name}`}
+                        >
+                          Edit
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -313,3 +414,4 @@ export default function OrganisationManagement() {
     </div>
   )
 }
+

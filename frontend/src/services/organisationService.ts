@@ -8,6 +8,11 @@ export type CreateOrganisationRequest = {
   contactEmail: string
 }
 
+export type UpdateOrganisationRequest = {
+  name: string
+  contactEmail: string
+}
+
 type CsrfResponse = {
   headerName: string
   parameterName: string
@@ -126,3 +131,63 @@ export async function createOrganisation(
 
   return (await response.json()) as Organisation
 }
+
+export async function updateOrganisation(
+  organisationId: number,
+  organisation: UpdateOrganisationRequest
+): Promise<Organisation> {
+  const csrf = await getCsrfToken()
+
+  const response = await fetch(`${API_URL}/${organisationId}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      [csrf.headerName]: csrf.token,
+    },
+    body: JSON.stringify({
+      name: organisation.name.trim(),
+      contactEmail: organisation.contactEmail.trim(),
+    }),
+  })
+
+  if (response.status === 401) {
+    throw new Error(
+      'Your session has expired. Please sign in again.'
+    )
+  }
+
+  if (response.status === 403) {
+    throw new Error(
+      'You do not have permission to edit organisations, or your security token has expired.'
+    )
+  }
+
+  if (response.status === 400) {
+    throw new Error(
+      'Invalid organisation details. Check the name and email address.'
+    )
+  }
+
+  if (response.status === 404) {
+    throw new Error(
+      'This organisation no longer exists. Refresh the list and try again.'
+    )
+  }
+
+  if (response.status === 409) {
+    throw new Error(
+      'An organisation with these details may already exist.'
+    )
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      'Unable to update organisation. Please try again.'
+    )
+  }
+
+  return (await response.json()) as Organisation
+}
+

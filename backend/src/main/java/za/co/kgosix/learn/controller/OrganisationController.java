@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import za.co.kgosix.learn.dto.CreateOrganisationRequest;
+import za.co.kgosix.learn.dto.UpdateOrganisationRequest;
 import za.co.kgosix.learn.entity.Organisation;
 import za.co.kgosix.learn.service.OrganisationService;
 
@@ -35,4 +36,13 @@ public class OrganisationController {
 
         return organisationService.createOrganisation(request);
     }
+
+    @PutMapping("/{id}")
+    public Organisation updateOrganisation(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateOrganisationRequest request) {
+
+        return organisationService.updateOrganisation(id, request);
+    }
 }
+
