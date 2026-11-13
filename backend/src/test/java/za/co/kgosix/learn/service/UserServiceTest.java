@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import za.co.kgosix.learn.dto.CreateUserRequest;
 import za.co.kgosix.learn.entity.User;
 import za.co.kgosix.learn.enums.UserRole;
+import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.*;
 class UserServiceTest {
 
     private UserRepository userRepository;
+    private OrganisationRepository organisationRepository;
     private PasswordEncoder passwordEncoder;
     private UserService userService;
 
@@ -25,10 +27,12 @@ class UserServiceTest {
     void setUp() {
 
         userRepository = mock(UserRepository.class);
+        organisationRepository = mock(OrganisationRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
 
         userService = new UserService(
                 userRepository,
+                organisationRepository,
                 passwordEncoder
         );
     }
@@ -43,6 +47,9 @@ class UserServiceTest {
                 "SecurePassword123!",
                 UserRole.INTERN
         );
+
+        when(organisationRepository.existsById(1L))
+                .thenReturn(true);
 
         when(userRepository.existsByEmailIgnoreCase(
                 "intern@example.com"
@@ -81,6 +88,9 @@ class UserServiceTest {
                 UserRole.INTERN
         );
 
+        when(organisationRepository.existsById(1L))
+                .thenReturn(true);
+
         when(userRepository.existsByEmailIgnoreCase(
                 "intern@example.com"
         )).thenReturn(true);
@@ -106,6 +116,9 @@ class UserServiceTest {
                 "SecurePassword123!",
                 UserRole.INTERN
         );
+
+        when(organisationRepository.existsById(1L))
+                .thenReturn(true);
 
         when(passwordEncoder.encode(any(String.class)))
                 .thenReturn("hashed-password");
@@ -200,6 +213,36 @@ class UserServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> userService.createUser(request)
+        );
+
+        verify(userRepository, never())
+                .save(any(User.class));
+
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void shouldRejectNonexistentOrganisation() {
+
+        CreateUserRequest request = new CreateUserRequest(
+                999L,
+                "Organisation Admin",
+                "orgadmin@example.com",
+                "SecurePassword123!",
+                UserRole.ADMIN
+        );
+
+        when(organisationRepository.existsById(999L))
+                .thenReturn(false);
+
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                () -> userService.createUser(request)
+        );
+
+        assertEquals(
+                "The selected organisation does not exist",
+                exception.getMessage()
         );
 
         verify(userRepository, never())

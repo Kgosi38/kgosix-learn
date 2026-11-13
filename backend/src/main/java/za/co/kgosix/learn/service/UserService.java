@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import za.co.kgosix.learn.dto.CreateUserRequest;
 import za.co.kgosix.learn.entity.User;
 import za.co.kgosix.learn.enums.UserRole;
+import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
 import java.util.Locale;
@@ -16,13 +17,16 @@ import java.util.Locale;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final OrganisationRepository organisationRepository;
     private final PasswordEncoder passwordEncoder;
 
     public UserService(
             UserRepository userRepository,
+            OrganisationRepository organisationRepository,
             PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
+        this.organisationRepository = organisationRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -80,6 +84,14 @@ public class UserService {
             if (request.organisationId() == null) {
                 throw new IllegalArgumentException(
                         "Organisation is required for this role"
+                );
+            }
+
+            if (!organisationRepository.existsById(
+                    request.organisationId()
+            )) {
+                throw new IllegalArgumentException(
+                        "The selected organisation does not exist"
                 );
             }
         }

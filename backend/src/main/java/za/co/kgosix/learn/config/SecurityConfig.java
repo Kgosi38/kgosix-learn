@@ -39,10 +39,14 @@ public class SecurityConfig {
                 new CsrfTokenRequestAttributeHandler();
 
         http
+                // CSRF PROTECTION
+
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(csrfHandler)
                 )
+
+                // ENDPOINT AUTHORISATION
 
                 .authorizeHttpRequests(authorize -> authorize
 
@@ -70,12 +74,29 @@ public class SecurityConfig {
                                 "/api/auth/me"
                         ).authenticated()
 
-                        // PLATFORM ADMIN
+                        // PLATFORM ADMIN:
+                        // ORGANISATION MANAGEMENT
 
                         .requestMatchers(
                                 "/api/organisations",
                                 "/api/organisations/**"
                         ).hasRole("PLATFORM_ADMIN")
+
+                        // PLATFORM ADMIN:
+                        // ORGANISATION ADMIN CREATION
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/organisation-admins"
+                        ).hasRole("PLATFORM_ADMIN")
+
+                        // ORGANISATION ADMIN:
+                        // VIEW OWN ORGANISATION
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/organisation/me"
+                        ).hasRole("ADMIN")
 
                         // INTERNSHIP CREATION
 
@@ -189,7 +210,10 @@ public class SecurityConfig {
                         .logoutUrl("/api/auth/logout")
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
-                        .deleteCookies("JSESSIONID", "XSRF-TOKEN")
+                        .deleteCookies(
+                                "JSESSIONID",
+                                "XSRF-TOKEN"
+                        )
                         .logoutSuccessHandler(
                                 (request, response, authentication) -> {
                                     response.setStatus(
@@ -217,10 +241,14 @@ public class SecurityConfig {
                         )
                 )
 
+                // DISABLE DEFAULT FORM LOGIN
+
                 .formLogin(form -> form.disable());
 
         return http.build();
     }
+
+    // PASSWORD HASHING
 
     @Bean
     public PasswordEncoder passwordEncoder() {
