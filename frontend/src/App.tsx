@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import './App.css'
 import OrganisationManagement from './components/organisations/OrganisationManagement'
+import OrganisationAdminManagement from './components/organisations/OrganisationAdminManagement'
 
 type UserRole =
   | 'PLATFORM_ADMIN'
@@ -19,6 +20,7 @@ type CurrentUser = {
 type DashboardPage =
   | 'overview'
   | 'organisations'
+  | 'administrators'
   | 'internships'
   | 'settings'
 
@@ -29,6 +31,7 @@ const dashboardPages: {
 }[] = [
   { id: 'overview', label: 'Overview', icon: '▦' },
   { id: 'organisations', label: 'Organisations', icon: '▤' },
+  { id: 'administrators', label: 'Administrators', icon: '♙' },
   { id: 'internships', label: 'Internships', icon: '◷' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ]
@@ -199,6 +202,7 @@ function App() {
     const pageTitles: Record<DashboardPage, string> = {
       overview: 'Dashboard overview',
       organisations: 'Organisations',
+      administrators: 'Administrators',
       internships: 'Internships',
       settings: 'Settings',
     }
@@ -409,6 +413,10 @@ function App() {
 
           {activePage === 'organisations' && (
             <OrganisationManagement />
+          )}
+
+          {activePage === 'administrators' && (
+            <OrganisationAdminManagement />
           )}
 
           {activePage === 'internships' && (
