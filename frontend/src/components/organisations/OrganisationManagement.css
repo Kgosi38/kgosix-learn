@@ -1,0 +1,215 @@
+
+/* WorkTrail Organisation Management */
+
+.organisation-management {
+  width: 100%;
+  min-width: 0;
+}
+
+.organisation-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.organisation-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.organisation-button:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.organisation-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.organisation-button-secondary {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.organisation-button-secondary:hover:not(:disabled) {
+  background: #d1d5db;
+}
+
+.organisation-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  margin-bottom: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.organisation-form h3 {
+  margin: 0;
+}
+
+.organisation-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.organisation-form-field label {
+  font-weight: 600;
+}
+
+.organisation-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+}
+
+.organisation-input:focus {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
+  border-color: #2563eb;
+}
+
+.organisation-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 22px;
+  margin-bottom: 24px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.organisation-count {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.organisation-count span {
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.organisation-count strong {
+  font-size: 28px;
+}
+
+.organisation-search {
+  width: min(100%, 360px);
+}
+
+.organisation-search label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.organisation-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.organisation-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.organisation-table th,
+.organisation-table td {
+  padding: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: middle;
+}
+
+.organisation-table th {
+  background: #f9fafb;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.organisation-table td {
+  color: #374151;
+  font-size: 14px;
+}
+
+.organisation-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.organisation-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.organisation-name {
+  font-weight: 600;
+  color: #111827;
+}
+
+.organisation-message {
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+}
+
+.organisation-message-success {
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.organisation-message-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .organisation-form,
+  .organisation-summary {
+    padding: 16px;
+  }
+
+  .organisation-search {
+    width: 100%;
+  }
+
+  .organisation-toolbar {
+    align-items: stretch;
+  }
+
+  .organisation-toolbar .organisation-button {
+    width: 100%;
+  }
+
+  .organisation-table {
+    min-width: 580px;
+  }
+}

@@ -1,10 +1,14 @@
 
 package za.co.kgosix.learn.config;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
+
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -15,6 +19,13 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 @Configuration
 public class SecurityConfig {
+
+    @Bean
+    public AuthenticationManager authenticationManager(
+            AuthenticationConfiguration configuration
+    ) throws Exception {
+        return configuration.getAuthenticationManager();
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -35,9 +46,7 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(authorize -> authorize
 
-                        // =================================================
                         // PUBLIC ENDPOINTS
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -49,27 +58,26 @@ public class SecurityConfig {
                                 "/api/csrf"
                         ).permitAll()
 
-                        // =================================================
-                        // AUTHENTICATED USER DETAILS
-                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/login"
+                        ).permitAll()
+
+                        // AUTHENTICATED USER
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/auth/me"
                         ).authenticated()
 
-                        // =================================================
                         // PLATFORM ADMIN
-                        // =================================================
 
                         .requestMatchers(
                                 "/api/organisations",
                                 "/api/organisations/**"
                         ).hasRole("PLATFORM_ADMIN")
 
-                        // =================================================
                         // INTERNSHIP CREATION
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -79,27 +87,21 @@ public class SecurityConfig {
                                 "ADMIN"
                         )
 
-                        // =================================================
                         // MY INTERNSHIPS
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/mine"
                         ).authenticated()
 
-                        // =================================================
                         // INTERNSHIP PROGRESS DASHBOARD
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/progress-dashboard"
                         ).hasRole("ADMIN")
 
-                        // =================================================
                         // INTERNSHIP HOURS SUMMARY
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -111,27 +113,21 @@ public class SecurityConfig {
                                 "INTERN"
                         )
 
-                        // =================================================
                         // LOGBOOK CREATION
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries"
                         ).hasRole("INTERN")
 
-                        // =================================================
                         // LOGBOOK VISIBILITY
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/logbook-entries/internship/*"
                         ).authenticated()
 
-                        // =================================================
                         // LOGBOOK AUDIT HISTORY
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -143,56 +139,83 @@ public class SecurityConfig {
                                 "INTERN"
                         )
 
-                        // =================================================
                         // LOGBOOK EDITING
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/logbook-entries/*"
                         ).hasRole("INTERN")
 
-                        // =================================================
                         // LOGBOOK SUBMISSION
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/submit"
                         ).hasRole("INTERN")
 
-                        // =================================================
                         // SUPERVISOR APPROVAL
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/approve"
                         ).hasRole("SUPERVISOR")
 
-                        // =================================================
                         // SUPERVISOR REJECTION
-                        // =================================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/reject"
                         ).hasRole("SUPERVISOR")
 
-                        // =================================================
-                        // DENY EVERYTHING ELSE
-                        // =================================================
+                        // DENY ALL OTHER REQUESTS
 
                         .anyRequest().denyAll()
                 )
 
+                // SERVER-SIDE SESSIONS
+
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
+                                SessionCreationPolicy.IF_REQUIRED
+                        )
+                        .sessionFixation(fixation ->
+                                fixation.changeSessionId()
                         )
                 )
 
-                .httpBasic(Customizer.withDefaults())
+                // SESSION LOGOUT
+
+                .logout(logout -> logout
+                        .logoutUrl("/api/auth/logout")
+                        .invalidateHttpSession(true)
+                        .clearAuthentication(true)
+                        .deleteCookies("JSESSIONID", "XSRF-TOKEN")
+                        .logoutSuccessHandler(
+                                (request, response, authentication) -> {
+                                    response.setStatus(
+                                            HttpServletResponse.SC_NO_CONTENT
+                                    );
+                                }
+                        )
+                )
+
+                // RETAIN HTTP BASIC DURING MIGRATION
+
+                .httpBasic(basic -> basic
+                        .authenticationEntryPoint(
+                                (request, response, exception) -> {
+                                    response.setStatus(
+                                            HttpServletResponse.SC_UNAUTHORIZED
+                                    );
+                                    response.setContentType(
+                                            "application/json"
+                                    );
+                                    response.getWriter().write(
+                                            "{\"error\":\"Unauthorized\"}"
+                                    );
+                                }
+                        )
+                )
 
                 .formLogin(form -> form.disable());
 

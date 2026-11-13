@@ -1,15 +1,20 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,9 +28,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -36,6 +43,10 @@ class AuthControllerIntegrationTest {
     private static final String PASSWORD = "TestPassword123!";
 
     private static final String AUTH_URL = "/api/auth/me";
+
+    private static final String LOGIN_URL = "/api/auth/login";
+
+    private static final String LOGOUT_URL = "/api/auth/logout";
 
     @Autowired
     private MockMvc mockMvc;
@@ -65,7 +76,7 @@ class AuthControllerIntegrationTest {
     }
 
     // =========================================================
-    // CREATE TEST DATA
+    // TEST DATA
     // =========================================================
 
     private Fixture createFixture(UserRole role) {
@@ -105,8 +116,44 @@ class AuthControllerIntegrationTest {
         return fixture;
     }
 
+    private String loginJson(String email, String password) {
+        return """
+                {
+                    "email": "%s",
+                    "password": "%s"
+                }
+                """.formatted(email, password);
+    }
+
+    private MockHttpSession loginAndGetSession(Fixture fixture)
+            throws Exception {
+
+        MvcResult result = mockMvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
+                                        fixture.user().getEmail(),
+                                        PASSWORD
+                                ))
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login should create a session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
     // =========================================================
-    // SUCCESSFUL AUTHENTICATION
+    // EXISTING HTTP BASIC AUTHENTICATION TESTS
     // =========================================================
 
     @Test
@@ -160,10 +207,6 @@ class AuthControllerIntegrationTest {
                 ));
     }
 
-    // =========================================================
-    // AUTHENTICATION FAILURES
-    // =========================================================
-
     @Test
     void incorrectPasswordIsRejected() throws Exception {
 
@@ -182,9 +225,7 @@ class AuthControllerIntegrationTest {
     @Test
     void unauthenticatedRequestIsRejected() throws Exception {
 
-        mockMvc.perform(
-                        get(AUTH_URL)
-                )
+        mockMvc.perform(get(AUTH_URL))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -208,6 +249,140 @@ class AuthControllerIntegrationTest {
                                         fixture.user().getEmail(),
                                         PASSWORD
                                 ))
+                )
+                .andExpect(status().isUnauthorized());
+    }
+
+    // =========================================================
+    // SESSION LOGIN TESTS
+    // =========================================================
+
+    @Test
+    void validLoginCreatesAuthenticatedSession() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.INTERN);
+
+        MockHttpSession session = loginAndGetSession(fixture);
+
+        mockMvc.perform(
+                        get(AUTH_URL)
+                                .session(session)
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(
+                        fixture.user().getEmail()
+                ))
+                .andExpect(jsonPath("$.role").value("INTERN"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void loginReturnsCurrentUserWithoutPasswordHash() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.ADMIN);
+
+        mockMvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
+                                        fixture.user().getEmail(),
+                                        PASSWORD
+                                ))
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(
+                        fixture.user().getEmail()
+                ))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void invalidLoginPasswordIsRejected() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.INTERN);
+
+        mockMvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
+                                        fixture.user().getEmail(),
+                                        "WrongPassword123!"
+                                ))
+                )
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void disabledAccountCannotLogIn() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.INTERN);
+
+        transactionTemplate().executeWithoutResult(status -> {
+            User user = userRepository
+                    .findById(fixture.user().getId())
+                    .orElseThrow();
+
+            user.setEnabled(false);
+            userRepository.saveAndFlush(user);
+        });
+
+        mockMvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
+                                        fixture.user().getEmail(),
+                                        PASSWORD
+                                ))
+                )
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void loginWithoutCsrfTokenIsForbidden() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.INTERN);
+
+        mockMvc.perform(
+                        post(LOGIN_URL)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
+                                        fixture.user().getEmail(),
+                                        PASSWORD
+                                ))
+                )
+                .andExpect(status().isForbidden());
+    }
+
+    // =========================================================
+    // SESSION LOGOUT TESTS
+    // =========================================================
+
+    @Test
+    void logoutInvalidatesAuthenticatedSession() throws Exception {
+
+        Fixture fixture = createFixture(UserRole.INTERN);
+
+        MockHttpSession session = loginAndGetSession(fixture);
+
+        mockMvc.perform(
+                        get(AUTH_URL)
+                                .session(session)
+                )
+                .andExpect(status().isOk());
+
+        mockMvc.perform(
+                        post(LOGOUT_URL)
+                                .session(session)
+                                .with(csrf())
+                )
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get(AUTH_URL)
                 )
                 .andExpect(status().isUnauthorized());
     }
