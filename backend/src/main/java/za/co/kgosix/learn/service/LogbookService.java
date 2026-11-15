@@ -65,8 +65,9 @@ public class LogbookService {
             );
         }
 
+        // Lock internship before checking its status.
         Internship internship = internshipRepository
-                .findById(request.internshipId())
+                .findByIdForUpdate(request.internshipId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Internship not found"
@@ -270,6 +271,7 @@ public class LogbookService {
             );
         }
 
+        // First locate the entry to identify its internship.
         LogbookEntry entry = logbookEntryRepository
                 .findById(entryId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -277,8 +279,9 @@ public class LogbookService {
                         "Logbook entry not found"
                 ));
 
+        // Lock the internship before validating or changing the entry.
         Internship internship = internshipRepository
-                .findById(entry.getInternshipId())
+                .findByIdForUpdate(entry.getInternshipId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Internship not found"
@@ -370,8 +373,9 @@ public class LogbookService {
                         "Logbook entry not found"
                 ));
 
+        // The same lock is used by internship completion.
         Internship internship = internshipRepository
-                .findById(entry.getInternshipId())
+                .findByIdForUpdate(entry.getInternshipId())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Internship not found"

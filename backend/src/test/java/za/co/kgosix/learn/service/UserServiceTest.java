@@ -4,7 +4,9 @@ package za.co.kgosix.learn.service;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 import za.co.kgosix.learn.dto.CreateUserRequest;
 import za.co.kgosix.learn.entity.User;
@@ -95,9 +97,19 @@ class UserServiceTest {
                 "intern@example.com"
         )).thenReturn(true);
 
-        assertThrows(
-                IllegalArgumentException.class,
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
                 () -> userService.createUser(request)
+        );
+
+        assertEquals(
+                HttpStatus.CONFLICT,
+                exception.getStatusCode()
+        );
+
+        assertEquals(
+                "An account with this email already exists",
+                exception.getReason()
         );
 
         verify(userRepository, never())

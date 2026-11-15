@@ -10,10 +10,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import za.co.kgosix.learn.dto.CreateInternshipRequest;
+import za.co.kgosix.learn.dto.SupervisorInternshipResponse;
 import za.co.kgosix.learn.entity.Internship;
 import za.co.kgosix.learn.entity.User;
+import za.co.kgosix.learn.enums.InternshipStatus;
+import za.co.kgosix.learn.enums.LogbookStatus;
 import za.co.kgosix.learn.enums.UserRole;
 import za.co.kgosix.learn.repository.InternshipRepository;
+import za.co.kgosix.learn.repository.LogbookEntryRepository;
 import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
@@ -25,15 +29,18 @@ public class InternshipService {
     private final InternshipRepository internshipRepository;
     private final OrganisationRepository organisationRepository;
     private final UserRepository userRepository;
+    private final LogbookEntryRepository logbookEntryRepository;
 
     public InternshipService(
             InternshipRepository internshipRepository,
             OrganisationRepository organisationRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            LogbookEntryRepository logbookEntryRepository
     ) {
         this.internshipRepository = internshipRepository;
         this.organisationRepository = organisationRepository;
         this.userRepository = userRepository;
+        this.logbookEntryRepository = logbookEntryRepository;
     }
 
     // =========================================================
@@ -47,8 +54,6 @@ public class InternshipService {
 
         User actor = currentUser();
 
-        // Only platform admins and organisation admins
-        // can create internships.
         if (actor.getRole() != UserRole.PLATFORM_ADMIN) {
 
             if (actor.getRole() != UserRole.ADMIN ||
@@ -61,7 +66,6 @@ public class InternshipService {
             }
         }
 
-        // Verify that the organisation exists.
         if (!organisationRepository.existsById(
                 request.organisationId())) {
 
@@ -71,7 +75,6 @@ public class InternshipService {
             );
         }
 
-        // Find the intern.
         User intern = userRepository
                 .findById(request.internId())
                 .orElseThrow(() ->
@@ -81,7 +84,6 @@ public class InternshipService {
                         )
                 );
 
-        // Find the supervisor.
         User supervisor = userRepository
                 .findById(request.supervisorId())
                 .orElseThrow(() ->
@@ -91,7 +93,6 @@ public class InternshipService {
                         )
                 );
 
-        // Both accounts must be enabled.
         if (!intern.isEnabled() ||
                 !supervisor.isEnabled()) {
 
@@ -101,7 +102,6 @@ public class InternshipService {
             );
         }
 
-        // Validate user roles.
         if (intern.getRole() != UserRole.INTERN ||
                 supervisor.getRole() != UserRole.SUPERVISOR) {
 
@@ -111,7 +111,6 @@ public class InternshipService {
             );
         }
 
-        // Prevent cross-organisation assignments.
         if (!request.organisationId().equals(
                 intern.getOrganisationId()) ||
                 !request.organisationId().equals(
@@ -124,7 +123,6 @@ public class InternshipService {
             );
         }
 
-        // Validate internship dates.
         if (request.endDate() != null &&
                 request.endDate().isBefore(
                         request.startDate())) {
@@ -135,8 +133,6 @@ public class InternshipService {
             );
         }
 
-        // Create the internship, including its optional
-        // required hours target.
         Internship internship = new Internship(
                 request.organisationId(),
                 intern.getId(),
@@ -147,7 +143,6 @@ public class InternshipService {
                 request.requiredHours()
         );
 
-        // Save to PostgreSQL.
         return internshipRepository.save(internship);
     }
 
@@ -180,6 +175,144 @@ public class InternshipService {
                             actor.getId()
                     );
         };
+    }
+
+    // =========================================================
+    // GET SUPERVISOR INTERNSHIPS WITH INTERN NAMES
+    // =========================================================
+
+    @Transactional(readOnly = true)
+    public List<SupervisorInternshipResponse>
+    getSupervisorInternships() {
+
+        User actor = currentUser();
+
+        if (actor.getRole() != UserRole.SUPERVISOR) {
+            throw new AccessDeniedException(
+                    "Only supervisors can access this dashboard"
+            );
+        }
+
+        List<Internship> internships =
+                internshipRepository.findBySupervisorId(
+                        actor.getId()
+                );
+
+        return internships.stream()
+                .map(internship -> {
+
+                    User intern = userRepository
+                            .findById(internship.getInternId())
+                            .orElseThrow(() ->
+                                    new IllegalStateException(
+                                            "Intern not found for internship "
+                                                    + internship.getId()
+                                    )
+                            );
+
+                    return new SupervisorInternshipResponse(
+                            internship.getId(),
+                            intern.getId(),
+                            intern.getFullName(),
+                            internship.getTitle()
+                    );
+                })
+                .toList();
+    }
+
+    // =========================================================
+    // CHANGE INTERNSHIP STATUS
+    // =========================================================
+
+    @Transactional
+    public Internship changeInternshipStatus(
+            Long internshipId,
+            InternshipStatus newStatus
+    ) {
+
+        User actor = currentUser();
+
+        if (actor.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException(
+                    "Only organisation administrators can change "
+                            + "internship statuses"
+            );
+        }
+
+        if (internshipId == null || internshipId <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid internship ID"
+            );
+        }
+
+        if (newStatus == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Internship status is required"
+            );
+        }
+
+        // Lock the internship row until this transaction completes.
+        // Logbook mutations must acquire the same lock.
+
+        Internship internship = internshipRepository
+                .findByIdForUpdate(internshipId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Internship not found"
+                        )
+                );
+
+        if (!internship.getOrganisationId().equals(
+                actor.getOrganisationId())) {
+
+            throw new AccessDeniedException(
+                    "You cannot manage an internship "
+                            + "belonging to another organisation"
+            );
+        }
+
+        if (internship.getStatus() != InternshipStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Only active internships can change status"
+            );
+        }
+
+        if (newStatus != InternshipStatus.COMPLETED &&
+                newStatus != InternshipStatus.CANCELLED) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "An active internship can only be "
+                            + "completed or cancelled"
+            );
+        }
+
+        if (newStatus == InternshipStatus.COMPLETED) {
+
+            boolean hasPendingApprovals =
+                    logbookEntryRepository
+                            .existsByInternshipIdAndStatus(
+                                    internshipId,
+                                    LogbookStatus.SUBMITTED
+                            );
+
+            if (hasPendingApprovals) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This internship cannot be completed "
+                                + "while logbook entries are "
+                                + "awaiting supervisor approval"
+                );
+            }
+        }
+
+        internship.setStatus(newStatus);
+
+        return internshipRepository.save(internship);
     }
 
     // =========================================================

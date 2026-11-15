@@ -52,6 +52,16 @@ public interface LogbookEntryRepository
     );
 
     // =========================================================
+    // CHECK FOR ENTRIES WITH A SPECIFIC STATUS
+    // Used to block internship completion when approvals are pending.
+    // =========================================================
+
+    boolean existsByInternshipIdAndStatus(
+            Long internshipId,
+            LogbookStatus status
+    );
+
+    // =========================================================
     // CALCULATE TOTAL HOURS BY STATUS
     // =========================================================
 
@@ -64,5 +74,16 @@ public interface LogbookEntryRepository
     BigDecimal sumHoursByInternshipIdAndStatus(
             @Param("internshipId") Long internshipId,
             @Param("status") LogbookStatus status
+    );
+
+    // =========================================================
+    // MONTHLY PDF REPORT: FIND ENTRIES IN DATE RANGE
+    // =========================================================
+
+    List<LogbookEntry>
+    findByInternshipIdAndEntryDateGreaterThanEqualAndEntryDateLessThanOrderByEntryDateAsc(
+            Long internshipId,
+            LocalDate startDate,
+            LocalDate endDateExclusive
     );
 }
