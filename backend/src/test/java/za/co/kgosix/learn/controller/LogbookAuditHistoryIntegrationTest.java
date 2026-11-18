@@ -1,16 +1,18 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,10 +36,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -88,9 +91,11 @@ class LogbookAuditHistoryIntegrationTest {
 
     private Fixture createFixture() {
 
-        return transactionTemplate().execute(status -> {
+        Fixture fixture = transactionTemplate().execute(status -> {
 
-            String suffix = UUID.randomUUID().toString();
+            String suffix = UUID.randomUUID()
+                    .toString()
+                    .substring(0, 8);
 
             Organisation organisation = new Organisation();
 
@@ -168,6 +173,9 @@ class LogbookAuditHistoryIntegrationTest {
                     entry
             );
         });
+
+        assertNotNull(fixture);
+        return fixture;
     }
 
     private User createUser(
@@ -176,7 +184,6 @@ class LogbookAuditHistoryIntegrationTest {
             String email,
             UserRole role
     ) {
-
         return userRepository.saveAndFlush(
                 new User(
                         organisationId,
@@ -195,7 +202,42 @@ class LogbookAuditHistoryIntegrationTest {
     }
 
     // =========================================================
-    // INTERN CAN VIEW OWN HISTORY
+    // REAL SESSION LOGIN
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(User user)
+            throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(user.getEmail(), PASSWORD);
+
+        MvcResult result = mockMvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // TEST 1: INTERN CAN VIEW OWN HISTORY
     // =========================================================
 
     @Test
@@ -203,12 +245,13 @@ class LogbookAuditHistoryIntegrationTest {
 
         Fixture fixture = createFixture();
 
+        MockHttpSession session = loginAndGetSession(
+                fixture.intern()
+        );
+
         mockMvc.perform(
                         get(auditUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(
@@ -223,20 +266,22 @@ class LogbookAuditHistoryIntegrationTest {
     }
 
     // =========================================================
-    // ADMIN CAN VIEW SAME ORGANISATION
+    // TEST 2: ADMIN CAN VIEW OWN ORGANISATION HISTORY
     // =========================================================
 
     @Test
-    void adminCanViewOwnOrganisationAuditHistory() throws Exception {
+    void adminCanViewOwnOrganisationAuditHistory()
+            throws Exception {
 
         Fixture fixture = createFixture();
 
+        MockHttpSession session = loginAndGetSession(
+                fixture.admin()
+        );
+
         mockMvc.perform(
                         get(auditUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].action")
@@ -244,20 +289,22 @@ class LogbookAuditHistoryIntegrationTest {
     }
 
     // =========================================================
-    // ASSIGNED SUPERVISOR CAN VIEW HISTORY
+    // TEST 3: ASSIGNED SUPERVISOR CAN VIEW HISTORY
     // =========================================================
 
     @Test
-    void assignedSupervisorCanViewAuditHistory() throws Exception {
+    void assignedSupervisorCanViewAuditHistory()
+            throws Exception {
 
         Fixture fixture = createFixture();
 
+        MockHttpSession session = loginAndGetSession(
+                fixture.supervisor()
+        );
+
         mockMvc.perform(
                         get(auditUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].action")
@@ -265,7 +312,7 @@ class LogbookAuditHistoryIntegrationTest {
     }
 
     // =========================================================
-    // CROSS-ORGANISATION ACCESS DENIED
+    // TEST 4: CROSS-ORGANISATION ACCESS DENIED
     // =========================================================
 
     @Test
@@ -275,18 +322,19 @@ class LogbookAuditHistoryIntegrationTest {
         Fixture owner = createFixture();
         Fixture outsider = createFixture();
 
+        MockHttpSession session = loginAndGetSession(
+                outsider.admin()
+        );
+
         mockMvc.perform(
                         get(auditUrl(owner.entry().getId()))
-                                .with(httpBasic(
-                                        outsider.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
 
     // =========================================================
-    // UNASSIGNED SUPERVISOR DENIED
+    // TEST 5: UNASSIGNED SUPERVISOR DENIED
     // =========================================================
 
     @Test
@@ -299,25 +347,29 @@ class LogbookAuditHistoryIntegrationTest {
                 .execute(status -> createUser(
                         fixture.organisation().getId(),
                         "Unassigned Supervisor",
-                        "unassigned-" + UUID.randomUUID()
+                        "unassigned-"
+                                + UUID.randomUUID()
+                                .toString()
+                                .substring(0, 8)
                                 + "@example.test",
                         UserRole.SUPERVISOR
                 ));
 
         assertNotNull(unassignedSupervisor);
 
+        MockHttpSession session = loginAndGetSession(
+                unassignedSupervisor
+        );
+
         mockMvc.perform(
                         get(auditUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        unassignedSupervisor.getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
 
     // =========================================================
-    // UNAUTHENTICATED REQUEST DENIED
+    // TEST 6: UNAUTHENTICATED REQUEST DENIED
     // =========================================================
 
     @Test
@@ -332,7 +384,7 @@ class LogbookAuditHistoryIntegrationTest {
     }
 
     // =========================================================
-    // NONEXISTENT ENTRY RETURNS 404
+    // TEST 7: NONEXISTENT ENTRY RETURNS 404
     // =========================================================
 
     @Test
@@ -340,18 +392,19 @@ class LogbookAuditHistoryIntegrationTest {
 
         Fixture fixture = createFixture();
 
+        MockHttpSession session = loginAndGetSession(
+                fixture.intern()
+        );
+
         mockMvc.perform(
                         get(auditUrl(Long.MAX_VALUE))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isNotFound());
     }
 
     // =========================================================
-    // AUDIT HISTORY IS CHRONOLOGICAL
+    // TEST 8: AUDIT HISTORY IS CHRONOLOGICAL
     // =========================================================
 
     @Test
@@ -387,12 +440,13 @@ class LogbookAuditHistoryIntegrationTest {
             );
         });
 
+        MockHttpSession session = loginAndGetSession(
+                fixture.intern()
+        );
+
         mockMvc.perform(
                         get(auditUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 import InternProgressDashboard from '../internships/InternProgressDashboard'
+import './InternDigitalLogbook.css'
 
 import {
   getMyInternships,
@@ -511,46 +512,61 @@ export default function InternDigitalLogbook({
         </div>
       )}
 
-      <div className="wt-internship-picker wt-panel">
-        <label htmlFor="internship-select">
-          Assigned internship
-        </label>
+      <div className="wt-internship-picker wt-panel wt-modern-internship-picker">
+        <div className="wt-picker-heading">
+          <div className="wt-picker-heading-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="7" width="18" height="14" rx="2" />
+              <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12a22 22 0 0 0 18 0" />
+            </svg>
+          </div>
+          <div>
+            <label htmlFor="internship-select" className="wt-picker-title">
+              Assigned internship
+            </label>
+            <p className="wt-picker-description">
+              Select the internship you want to manage
+            </p>
+          </div>
+        </div>
 
         {loadingInternships ? (
-          <p>Loading your internships...</p>
+          <p className="wt-picker-message" role="status">Loading your internships...</p>
         ) : internships.length === 0 ? (
-          <p>
-            No internships assigned yet. Contact your
-            organisation administrator.
+          <p className="wt-picker-message">
+            No internships assigned yet. Contact your organisation administrator.
           </p>
         ) : (
-          <select
-            id="internship-select"
-            value={selectedInternshipId ?? ''}
-            disabled={saving}
-            onChange={(event) =>
-              selectInternship(event.target.value)
-            }
-          >
-            {internships.map((internship) => (
-              <option
-                key={internship.id}
-                value={internship.id}
-              >
-                {internship.title}
-              </option>
-            ))}
-          </select>
+          <div className="wt-picker-select-wrap">
+            <select
+              id="internship-select"
+              className="wt-picker-select"
+              value={selectedInternshipId ?? ''}
+              disabled={saving}
+              onChange={(event) => selectInternship(event.target.value)}
+            >
+              {internships.map((internship) => (
+                <option key={internship.id} value={internship.id}>
+                  {internship.title}
+                </option>
+              ))}
+            </select>
+            <svg className="wt-picker-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
         )}
 
         {selectedInternship && (
-          <span className="wt-internship-meta">
-            {selectedInternship.status}
-            {' · '}
-            {selectedInternship.startDate}
-            {' to '}
-            {selectedInternship.endDate ?? 'ongoing'}
-          </span>
+          <div className="wt-picker-meta">
+            <span className={`wt-picker-status wt-picker-status-${selectedInternship.status.toLowerCase()}`}>
+              <span className="wt-picker-status-dot" aria-hidden="true" />
+              {selectedInternship.status.charAt(0) + selectedInternship.status.slice(1).toLowerCase().replaceAll('_', ' ')}
+            </span>
+            <span className="wt-picker-dates">
+              {selectedInternship.startDate} to {selectedInternship.endDate ?? 'ongoing'}
+            </span>
+          </div>
         )}
       </div>
 

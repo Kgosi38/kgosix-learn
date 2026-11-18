@@ -1,13 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -23,8 +27,8 @@ import za.co.kgosix.learn.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InternshipControllerIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     private WebApplicationContext context;
@@ -65,12 +70,13 @@ class InternshipControllerIntegrationTest {
             User intern,
             User supervisor,
             Internship internship
-    ) {
-    }
+    ) {}
 
     private Fixture createFixture(String suffix) {
 
-        String unique = suffix + "-" + UUID.randomUUID();
+        String unique = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
         organisation.setName("Internship Test " + suffix);
@@ -161,18 +167,68 @@ class InternshipControllerIntegrationTest {
         );
     }
 
+    // =========================================================
+    // SESSION-BASED AUTHENTICATION
+    // =========================================================
+
+    private String loginBody(User user) {
+        return """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+    }
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        MvcResult result = mvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody(user))
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // TEST 1: ADMIN CREATES INTERNSHIP
+    // =========================================================
+
     @Test
     void adminCanCreateInternshipForOwnOrganisation()
             throws Exception {
 
         Fixture fixture = createFixture("own-org");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
+        );
+
+        mvc.perform(
                         post("/api/internships")
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(createInternshipBody(
@@ -186,6 +242,10 @@ class InternshipControllerIntegrationTest {
                         .value(fixture.organisation().getId()));
     }
 
+    // =========================================================
+    // TEST 2: ADMIN CANNOT CREATE FOR ANOTHER ORGANISATION
+    // =========================================================
+
     @Test
     void adminCannotCreateInternshipForAnotherOrganisation()
             throws Exception {
@@ -193,12 +253,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("company-a");
         Fixture fixtureB = createFixture("company-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.admin()
+        );
+
+        mvc.perform(
                         post("/api/internships")
-                                .with(httpBasic(
-                                        fixtureA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(createInternshipBody(
@@ -210,6 +272,10 @@ class InternshipControllerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    // =========================================================
+    // TEST 3: ADMIN CANNOT ASSIGN EXTERNAL INTERN
+    // =========================================================
+
     @Test
     void adminCannotAssignInternFromAnotherOrganisation()
             throws Exception {
@@ -217,12 +283,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("assign-a");
         Fixture fixtureB = createFixture("assign-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.admin()
+        );
+
+        mvc.perform(
                         post("/api/internships")
-                                .with(httpBasic(
-                                        fixtureA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(createInternshipBody(
@@ -234,6 +302,10 @@ class InternshipControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // =========================================================
+    // TEST 4: ADMIN CANNOT ASSIGN EXTERNAL SUPERVISOR
+    // =========================================================
+
     @Test
     void adminCannotAssignSupervisorFromAnotherOrganisation()
             throws Exception {
@@ -241,12 +313,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("supervisor-a");
         Fixture fixtureB = createFixture("supervisor-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.admin()
+        );
+
+        mvc.perform(
                         post("/api/internships")
-                                .with(httpBasic(
-                                        fixtureA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(createInternshipBody(
@@ -258,6 +332,10 @@ class InternshipControllerIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // =========================================================
+    // TEST 5: ADMIN SEES OWN ORGANISATION ONLY
+    // =========================================================
+
     @Test
     void adminOnlySeesOwnOrganisationInternships()
             throws Exception {
@@ -265,12 +343,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("view-a");
         Fixture fixtureB = createFixture("view-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.admin()
+        );
+
+        mvc.perform(
                         get("/api/internships/mine")
-                                .with(httpBasic(
-                                        fixtureA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(
@@ -284,6 +364,10 @@ class InternshipControllerIntegrationTest {
                         )
                 ).doesNotExist());
     }
+
+    // =========================================================
+    // TEST 6: INTERN SEES ASSIGNED INTERNSHIPS ONLY
+    // =========================================================
 
     @Test
     void internOnlySeesAssignedInternships()
@@ -292,12 +376,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("intern-view-a");
         Fixture fixtureB = createFixture("intern-view-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.intern()
+        );
+
+        mvc.perform(
                         get("/api/internships/mine")
-                                .with(httpBasic(
-                                        fixtureA.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(
@@ -311,6 +397,10 @@ class InternshipControllerIntegrationTest {
                         )
                 ).doesNotExist());
     }
+
+    // =========================================================
+    // TEST 7: SUPERVISOR SEES ASSIGNED INTERNSHIPS ONLY
+    // =========================================================
 
     @Test
     void supervisorOnlySeesAssignedInternships()
@@ -319,12 +409,14 @@ class InternshipControllerIntegrationTest {
         Fixture fixtureA = createFixture("supervisor-view-a");
         Fixture fixtureB = createFixture("supervisor-view-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixtureA.supervisor()
+        );
+
+        mvc.perform(
                         get("/api/internships/mine")
-                                .with(httpBasic(
-                                        fixtureA.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(
@@ -338,6 +430,10 @@ class InternshipControllerIntegrationTest {
                         )
                 ).doesNotExist());
     }
+
+    // =========================================================
+    // TEST 8: DISABLED ADMIN CANNOT AUTHENTICATE
+    // =========================================================
 
     @Test
     void disabledAdminCannotCreateInternship()
@@ -348,22 +444,21 @@ class InternshipControllerIntegrationTest {
         fixture.admin().setEnabled(false);
         userRepository.saveAndFlush(fixture.admin());
 
-        mockMvc().perform(
-                        post("/api/internships")
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+        MockMvc mvc = mockMvc();
+
+        // Disabled users must not receive authenticated sessions.
+        mvc.perform(
+                        post(LOGIN_URL)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(createInternshipBody(
-                                        fixture.organisation().getId(),
-                                        fixture.intern().getId(),
-                                        fixture.supervisor().getId()
-                                ))
+                                .content(loginBody(fixture.admin()))
                 )
                 .andExpect(status().isUnauthorized());
     }
+
+    // =========================================================
+    // TEST 9: UNAUTHENTICATED USER CANNOT CREATE
+    // =========================================================
 
     @Test
     void unauthenticatedUserCannotCreateInternship()
@@ -371,7 +466,9 @@ class InternshipControllerIntegrationTest {
 
         Fixture fixture = createFixture("unauthenticated");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        mvc.perform(
                         post("/api/internships")
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -384,18 +481,24 @@ class InternshipControllerIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // =========================================================
+    // TEST 10: INTERN CANNOT CREATE INTERNSHIP
+    // =========================================================
+
     @Test
     void internCannotCreateInternship()
             throws Exception {
 
         Fixture fixture = createFixture("intern-create");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.intern()
+        );
+
+        mvc.perform(
                         post("/api/internships")
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(createInternshipBody(

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -52,7 +53,9 @@ public class SecurityConfig {
                 // =========================================================
                 .authorizeHttpRequests(authorize -> authorize
 
+                        // =================================================
                         // PUBLIC ENDPOINTS
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/health"
@@ -68,43 +71,89 @@ public class SecurityConfig {
                                 "/api/auth/login"
                         ).permitAll()
 
+                        // =================================================
                         // AUTHENTICATED USER
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/auth/me"
                         ).authenticated()
 
+                        // =================================================
                         // PLATFORM ADMIN: ORGANISATION MANAGEMENT
+                        // =================================================
                         .requestMatchers(
                                 "/api/organisations",
                                 "/api/organisations/**"
                         ).hasRole("PLATFORM_ADMIN")
 
+                        // =================================================
                         // PLATFORM ADMIN: ORGANISATION ADMIN CREATION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/organisation-admins"
                         ).hasRole("PLATFORM_ADMIN")
 
+                        // =================================================
                         // ORGANISATION ADMIN: VIEW OWN ORGANISATION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/organisation/me"
                         ).hasRole("ADMIN")
 
+                        // =================================================
                         // ORGANISATION ADMIN: LIST ASSIGNABLE USERS
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/organisation/users/assignable"
                         ).hasRole("ADMIN")
 
+                        // =================================================
+                        // ORGANISATION ADMIN: VIEW USER DIRECTORY
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/organisation/users"
+                        ).hasRole("ADMIN")
+
+                        // =================================================
+                        // ORGANISATION ADMIN: VIEW INDIVIDUAL USER
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/organisation/users/*"
+                        ).hasRole("ADMIN")
+
+                        // =================================================
                         // ORGANISATION ADMIN: CREATE INTERN OR SUPERVISOR
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/organisation/users"
                         ).hasRole("ADMIN")
 
+                        // =================================================
+                        // ORGANISATION ADMIN: UPDATE USER DETAILS
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/organisation/users/*"
+                        ).hasRole("ADMIN")
+
+                        // =================================================
+                        // ORGANISATION ADMIN: ACTIVATE OR DEACTIVATE USER
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/organisation/users/*/status"
+                        ).hasRole("ADMIN")
+
+                        // =================================================
                         // INTERNSHIP CREATION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/internships"
@@ -113,31 +162,41 @@ public class SecurityConfig {
                                 "ADMIN"
                         )
 
+                        // =================================================
                         // ORGANISATION ADMIN: INTERNSHIP STATUS CHANGES
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PATCH,
                                 "/api/internships/*/status"
                         ).hasRole("ADMIN")
 
+                        // =================================================
                         // MY INTERNSHIPS
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/mine"
                         ).authenticated()
 
+                        // =================================================
                         // SUPERVISOR DASHBOARD
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/supervisor-dashboard"
                         ).hasRole("SUPERVISOR")
 
+                        // =================================================
                         // ORGANISATION INTERNSHIP PROGRESS DASHBOARD
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/progress-dashboard"
                         ).hasRole("ADMIN")
 
+                        // =================================================
                         // INTERNSHIP HOURS SUMMARY
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/internships/*/hours-summary"
@@ -148,7 +207,9 @@ public class SecurityConfig {
                                 "INTERN"
                         )
 
+                        // =================================================
                         // MONTHLY PDF REPORT DOWNLOAD
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/reports/internships/*/monthly"
@@ -159,19 +220,25 @@ public class SecurityConfig {
                                 "INTERN"
                         )
 
+                        // =================================================
                         // LOGBOOK CREATION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // LOGBOOK VISIBILITY
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/logbook-entries/internship/*"
                         ).authenticated()
 
+                        // =================================================
                         // LOGBOOK AUDIT HISTORY
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/logbook-entries/*/audit-history"
@@ -182,31 +249,49 @@ public class SecurityConfig {
                                 "INTERN"
                         )
 
+                        // =================================================
                         // LOGBOOK EDITING
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/logbook-entries/*"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // LOGBOOK SUBMISSION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/submit"
                         ).hasRole("INTERN")
 
+                        // =================================================
                         // SUPERVISOR APPROVAL
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/approve"
                         ).hasRole("SUPERVISOR")
 
+                        // =================================================
                         // SUPERVISOR REJECTION
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/logbook-entries/*/reject"
                         ).hasRole("SUPERVISOR")
 
+                        // =================================================
+                        // NOTIFICATIONS: SIGNED-IN USERS ONLY
+                        // =================================================
+                        .requestMatchers(
+                                "/api/notifications",
+                                "/api/notifications/**"
+                        ).authenticated()
+
+                        // =================================================
                         // DENY ALL OTHER REQUESTS
+                        // =================================================
                         .anyRequest().denyAll()
                 )
 
@@ -243,9 +328,9 @@ public class SecurityConfig {
                 )
 
                 // =========================================================
-                // HTTP BASIC AUTHENTICATION
+                // UNAUTHENTICATED API RESPONSES
                 // =========================================================
-                .httpBasic(basic -> basic
+                .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(
                                 (request, response, exception) -> {
                                     response.setStatus(
@@ -253,7 +338,7 @@ public class SecurityConfig {
                                     );
 
                                     response.setContentType(
-                                            "application/json"
+                                            MediaType.APPLICATION_JSON_VALUE
                                     );
 
                                     response.getWriter().write(
@@ -263,7 +348,14 @@ public class SecurityConfig {
                         )
                 )
 
+                // =========================================================
+                // DISABLE HTTP BASIC AUTHENTICATION
+                // =========================================================
+                .httpBasic(basic -> basic.disable())
+
+                // =========================================================
                 // DISABLE DEFAULT FORM LOGIN
+                // =========================================================
                 .formLogin(form -> form.disable());
 
         return http.build();

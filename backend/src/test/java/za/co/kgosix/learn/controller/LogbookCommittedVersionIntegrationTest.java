@@ -1,15 +1,19 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,10 +36,11 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -98,7 +103,9 @@ class LogbookCommittedVersionIntegrationTest {
 
         return transactionTemplate().execute(status -> {
 
-            String suffix = UUID.randomUUID().toString();
+            String suffix = UUID.randomUUID()
+                    .toString()
+                    .substring(0, 8);
 
             Organisation organisation = new Organisation();
 
@@ -107,8 +114,7 @@ class LogbookCommittedVersionIntegrationTest {
             );
 
             organisation.setContactEmail(
-                    "committed-version-org-"
-                            + suffix + "@example.test"
+                    "version-org-" + suffix + "@example.test"
             );
 
             organisation = organisationRepository.saveAndFlush(
@@ -121,8 +127,7 @@ class LogbookCommittedVersionIntegrationTest {
                     new User(
                             organisation.getId(),
                             "Version Test Intern",
-                            "committed-version-intern-"
-                                    + suffix + "@example.test",
+                            "version-intern-" + suffix + "@example.test",
                             passwordEncoder.encode(PASSWORD),
                             UserRole.INTERN
                     )
@@ -132,8 +137,7 @@ class LogbookCommittedVersionIntegrationTest {
                     new User(
                             organisation.getId(),
                             "Version Test Supervisor",
-                            "committed-version-supervisor-"
-                                    + suffix + "@example.test",
+                            "version-supervisor-" + suffix + "@example.test",
                             passwordEncoder.encode(PASSWORD),
                             UserRole.SUPERVISOR
                     )
@@ -165,6 +169,46 @@ class LogbookCommittedVersionIntegrationTest {
                     entry.getVersion()
             );
         });
+    }
+
+    // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            String email,
+            String password
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(email, password);
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
     }
 
     // =========================================================
@@ -207,14 +251,20 @@ class LogbookCommittedVersionIntegrationTest {
 
         long originalVersion = fixture.originalVersion();
 
+        MockMvc mvc = mockMvc();
+
+        // Log in once and reuse the authenticated session.
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.internEmail(),
+                PASSWORD
+        );
+
         // First HTTP request updates the entry.
 
-        mockMvc().perform(
+        mvc.perform(
                         put(url)
-                                .with(httpBasic(
-                                        fixture.internEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(updateBody(
@@ -265,20 +315,18 @@ class LogbookCommittedVersionIntegrationTest {
 
         // Simulate an outdated client sending the old version.
 
-        mockMvc().perform(
-                put(url)
-                        .with(httpBasic(
-                                fixture.internEmail(),
-                                PASSWORD
-                        ))
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateBody(
-                                "Outdated activities",
-                                "4.00",
-                                originalVersion
-                        ))
-        ).andExpect(status().isConflict());
+        mvc.perform(
+                        put(url)
+                                .session(internSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(updateBody(
+                                        "Outdated activities",
+                                        "4.00",
+                                        originalVersion
+                                ))
+                )
+                .andExpect(status().isConflict());
 
         // Confirm that the stale update changed nothing.
 

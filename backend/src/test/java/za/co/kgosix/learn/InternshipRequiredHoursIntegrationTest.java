@@ -1,13 +1,17 @@
 
 package za.co.kgosix.learn;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -25,7 +29,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -36,6 +39,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class InternshipRequiredHoursIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
+
+    private static final String LOGIN_URL = "/api/auth/login";
+    private static final String INTERNSHIPS_URL = "/api/internships";
 
     @Autowired
     private WebApplicationContext context;
@@ -58,6 +64,10 @@ class InternshipRequiredHoursIntegrationTest {
                 .apply(springSecurity())
                 .build();
     }
+
+    // =========================================================
+    // TEST FIXTURES
+    // =========================================================
 
     private record Fixture(
             Organisation organisation,
@@ -126,6 +136,47 @@ class InternshipRequiredHoursIntegrationTest {
         );
     }
 
+    // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(user.getEmail(), PASSWORD);
+
+        MvcResult result = mvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // REQUEST BODY
+    // =========================================================
+
     private String requestBody(
             Fixture fixture,
             String requiredHoursJson
@@ -163,13 +214,17 @@ class InternshipRequiredHoursIntegrationTest {
 
         Fixture fixture = createFixture();
 
-        mockMvc().perform(
-                        post("/api/internships")
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession adminSession = loginAndGetSession(
+                mvc,
+                fixture.admin()
+        );
+
+        mvc.perform(
+                        post(INTERNSHIPS_URL)
+                                .session(adminSession)
                                 .with(csrf())
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(fixture, "960.00"))
                 )
@@ -203,13 +258,17 @@ class InternshipRequiredHoursIntegrationTest {
 
         Fixture fixture = createFixture();
 
-        mockMvc().perform(
-                        post("/api/internships")
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession adminSession = loginAndGetSession(
+                mvc,
+                fixture.admin()
+        );
+
+        mvc.perform(
+                        post(INTERNSHIPS_URL)
+                                .session(adminSession)
                                 .with(csrf())
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(fixture, null))
                 )
@@ -253,13 +312,17 @@ class InternshipRequiredHoursIntegrationTest {
 
         Fixture fixture = createFixture();
 
-        mockMvc().perform(
-                        post("/api/internships")
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession adminSession = loginAndGetSession(
+                mvc,
+                fixture.admin()
+        );
+
+        mvc.perform(
+                        post(INTERNSHIPS_URL)
+                                .session(adminSession)
                                 .with(csrf())
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(fixture, hours))
                 )
@@ -281,13 +344,17 @@ class InternshipRequiredHoursIntegrationTest {
 
         Fixture fixture = createFixture();
 
-        mockMvc().perform(
-                        post("/api/internships")
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
+                        post(INTERNSHIPS_URL)
+                                .session(internSession)
                                 .with(csrf())
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(fixture, "960.00"))
                 )
@@ -301,13 +368,17 @@ class InternshipRequiredHoursIntegrationTest {
         Fixture owner = createFixture();
         Fixture outsider = createFixture();
 
-        mockMvc().perform(
-                        post("/api/internships")
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession outsiderSession = loginAndGetSession(
+                mvc,
+                outsider.admin()
+        );
+
+        mvc.perform(
+                        post(INTERNSHIPS_URL)
+                                .session(outsiderSession)
                                 .with(csrf())
-                                .with(httpBasic(
-                                        outsider.admin().getEmail(),
-                                        PASSWORD
-                                ))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(owner, "960.00"))
                 )

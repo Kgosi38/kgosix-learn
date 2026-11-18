@@ -3,6 +3,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
+  type KeyboardEvent,
   useState,
   type FormEvent,
 } from 'react'
@@ -22,6 +24,161 @@ type Props = {
 
 type RoleFilter = 'ALL' | OrganisationUserRole
 type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE'
+
+type SelectOption<T extends string> = { value: T; label: string }
+
+function ModernSelect<T extends string>({
+  id, value, options, onChange, disabled = false,
+}: {
+  id: string
+  value: T
+  options: SelectOption<T>[]
+  onChange: (value: T) => void
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value))
+
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [open])
+
+  useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  function selectOption(next: T) {
+    onChange(next)
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  function onTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (disabled) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) {
+        setOpen(true)
+        requestAnimationFrame(() => optionRefs.current[selectedIndex]?.focus())
+      } else {
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        const next = (selectedIndex + delta + options.length) % options.length
+        selectOption(options[next].value)
+      }
+    } else if (event.key === 'Escape') {
+      setOpen(false)
+    }
+  }
+
+  function onOptionKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      setOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        triggerRef.current?.focus()
+      }
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 :
+        (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
+      optionRefs.current[next]?.focus()
+    }
+  }
+
+  return (
+    <div className="wt-select" ref={rootRef}>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        className="wt-select-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-options`}
+        disabled={disabled}
+        onKeyDown={onTriggerKeyDown}
+        onClick={() => {
+          setOpen((current) => !current)
+        }}
+      >
+        <span>{options[selectedIndex]?.label ?? 'Select an option'}</span>
+        <svg className={open ? 'wt-chevron wt-chevron-open' : 'wt-chevron'} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div id={`${id}-options`} className="wt-select-menu" role="listbox" aria-labelledby={id}>
+          {options.map((option, index) => (
+            <button
+              key={option.value}
+              ref={(node) => { optionRefs.current[index] = node }}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className={option.value === value ? 'wt-select-option wt-selected' : 'wt-select-option'}
+              onKeyDown={(event) => onOptionKeyDown(event, index)}
+              onClick={() => selectOption(option.value)}
+            >
+              <span>{option.label}</span>
+              {option.value === value && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+const styles = `
+.wt-users { display: grid; gap: 24px; color: #172a23; }
+.wt-users .admin-section { min-width: 0; }
+.wt-users .admin-section-heading h2 { letter-spacing: -.035em; }
+.wt-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 14px; margin-top: 22px; }
+.wt-stat-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 122px; padding: 20px; border: 1px solid #e5ece8; border-radius: 15px; background: #fff; box-shadow: 0 2px 9px rgba(15,60,40,.025); gap: 18px; }
+.wt-stat-label { display: block; font-size: 13px; line-height: 1.4; font-weight: 600; color: #64776e; }
+.wt-stat-value { display: block; font-size: 30px; line-height: 1; font-weight: 750; letter-spacing: -.045em; color: #183e2e; font-variant-numeric: tabular-nums; }
+.wt-users .form-group { min-width: 0; }
+.wt-users .form-group > label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 650; color: #304b3d; }
+.wt-users .form-group > input, .wt-users .password-wrapper input { box-sizing: border-box; width: 100%; min-height: 46px; padding: 11px 14px; border: 1px solid #dce6df; border-radius: 11px; background: #fff; color: #193a2a; font: inherit; transition: border-color .15s, box-shadow .15s; }
+.wt-users .form-group > input:focus, .wt-users .password-wrapper input:focus { outline: none; border-color: #26845e; box-shadow: 0 0 0 3px rgba(38,132,94,.12); }
+.wt-users .password-wrapper { position: relative; }
+.wt-users .password-wrapper input { padding-right: 76px; }
+.wt-users .password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #176347; font-size: 12px; font-weight: 700; cursor: pointer; padding: 8px; }
+.wt-select { position: relative; width: 100%; }
+.wt-select-trigger { box-sizing: border-box; width: 100%; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border: 1px solid #dce6df; border-radius: 11px; background: #fff; color: #193a2a; font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.wt-select-trigger:hover:not(:disabled) { border-color: #8bbba3; }
+.wt-select-trigger:focus-visible, .wt-select-trigger[aria-expanded=true] { outline: none; border-color: #26845e; box-shadow: 0 0 0 3px rgba(38,132,94,.12); }
+.wt-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.wt-chevron { flex: 0 0 auto; color: #60786c; transition: transform .15s; }
+.wt-chevron-open { transform: rotate(180deg); }
+.wt-select-menu { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: 0; max-height: 250px; overflow-y: auto; padding: 6px; border: 1px solid #e0e9e3; border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(22,54,39,.14); }
+.wt-select-option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px; border: 0; border-radius: 8px; background: transparent; color: #274535; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.wt-select-option:hover, .wt-select-option:focus-visible { outline: none; background: #f0f7f2; }
+.wt-select-option.wt-selected { background: #e9f4ec; color: #176443; font-weight: 650; }
+.wt-user-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 20px 0; }
+.wt-user-toolbar .form-group { flex: 1 1 170px; }
+.wt-user-toolbar .wt-search { flex: 2 1 230px; }
+.wt-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e6eee8; border-radius: 13px; }
+.wt-users table { width: 100%; border-collapse: collapse; text-align: left; }
+.wt-users th { background: #f8fbf9; color: #65766d; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.wt-users tbody tr:hover { background: #fbfdfb; }
+.wt-users td { font-size: 13px; }
+.wt-action { border: 1px solid #dce8df; background: white; color: #245d43; border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.wt-action:hover:not(:disabled) { background: #f1f8f3; }
+.wt-action:disabled { opacity: .55; cursor: not-allowed; }
+.wt-error { padding: 14px 16px; border-radius: 11px; background: #fff5f4; border: 1px solid #f4d4d0; color: #ad332d; font-size: 13px; line-height: 1.5; }
+.wt-success { padding: 12px 15px; border-radius: 10px; background: #eff8f1; color: #176343; font-size: 13px; }
+.wt-empty { padding: 24px; text-align: center; color: #65776c; border: 1px dashed #dce8df; border-radius: 12px; background: #fcfdfc; }
+@media (max-width: 620px) { .wt-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .wt-stat-card { min-height: 105px; padding: 16px; } .wt-stat-value { font-size: 26px; } }
+`
 
 const cellStyle = {
   padding: '14px 12px',
@@ -48,6 +205,7 @@ export default function OrganisationUserManagement({
     useState<OrganisationUserDetails[]>([])
   const [loadingUsers, setLoadingUsers] = useState(true)
   const [usersError, setUsersError] = useState('')
+  const [usersLoaded, setUsersLoaded] = useState(false)
   const [directoryMessage, setDirectoryMessage] = useState('')
 
   const [search, setSearch] = useState('')
@@ -75,7 +233,9 @@ export default function OrganisationUserManagement({
     try {
       const result = await getOrganisationUsers()
       setUsers(result)
+      setUsersLoaded(true)
     } catch (err) {
+      setUsersLoaded(false)
       setUsersError(
         err instanceof Error
           ? err.message
@@ -195,7 +355,7 @@ export default function OrganisationUserManagement({
       setShowPassword(false)
 
       onUserCreated?.()
-      await loadUsers()
+      void loadUsers()
     } catch (err) {
       setError(
         err instanceof Error
@@ -302,7 +462,8 @@ export default function OrganisationUserManagement({
   }
 
   return (
-    <div style={{ display: 'grid', gap: 24 }}>
+    <div className="wt-users">
+      <style>{styles}</style>
       {/* Overview */}
       <section className="admin-section">
         <div className="admin-section-heading">
@@ -313,29 +474,18 @@ export default function OrganisationUserManagement({
           </p>
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns:
-              'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: 16,
-            marginTop: 20,
-          }}
-        >
-          {[
+        <div className="wt-stat-grid">
+          {([
             ['Total users', users.length],
             ['Interns', internCount],
             ['Supervisors', supervisorCount],
             ['Active', activeCount],
             ['Inactive', inactiveCount],
-          ].map(([label, count]) => (
-            <div
-              className="admin-stat-card"
-              key={label}
-            >
-              <span>{label}</span>
-              <strong>
-                {loadingUsers ? '...' : count}
+          ] as const).map(([label, count]) => (
+            <div className="wt-stat-card" key={label}>
+              <span className="wt-stat-label">{label}</span>
+              <strong className="wt-stat-value">
+                {loadingUsers ? '…' : usersLoaded ? count : '—'}
               </strong>
             </div>
           ))}
@@ -401,22 +551,16 @@ export default function OrganisationUserManagement({
             <label htmlFor="organisation-user-role">
               Account role
             </label>
-            <select
+            <ModernSelect
               id="organisation-user-role"
               value={role}
-              required
               disabled={submitting}
-              onChange={(event) =>
-                setRole(
-                  event.target.value as OrganisationUserRole,
-                )
-              }
-            >
-              <option value="INTERN">Intern</option>
-              <option value="SUPERVISOR">
-                Supervisor
-              </option>
-            </select>
+              onChange={setRole}
+              options={[
+                { value: 'INTERN', label: 'Intern' },
+                { value: 'SUPERVISOR', label: 'Supervisor' },
+              ]}
+            />
           </div>
 
           <div className="form-group">
@@ -503,18 +647,10 @@ export default function OrganisationUserManagement({
           </p>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'end',
-            gap: 12,
-            marginBottom: 20,
-          }}
-        >
+        <div className="wt-user-toolbar">
           <div
             className="form-group"
-            style={{ flex: '1 1 220px' }}
+            style={{ flex: '2 1 230px' }}
           >
             <label htmlFor="organisation-user-search">
               Search users
@@ -537,21 +673,16 @@ export default function OrganisationUserManagement({
             <label htmlFor="organisation-role-filter">
               Role
             </label>
-            <select
+            <ModernSelect<RoleFilter>
               id="organisation-role-filter"
               value={roleFilter}
-              onChange={(event) =>
-                setRoleFilter(
-                  event.target.value as RoleFilter,
-                )
-              }
-            >
-              <option value="ALL">All roles</option>
-              <option value="INTERN">Interns</option>
-              <option value="SUPERVISOR">
-                Supervisors
-              </option>
-            </select>
+              onChange={setRoleFilter}
+              options={[
+                { value: 'ALL', label: 'All roles' },
+                { value: 'INTERN', label: 'Interns' },
+                { value: 'SUPERVISOR', label: 'Supervisors' },
+              ]}
+            />
           </div>
 
           <div
@@ -561,19 +692,16 @@ export default function OrganisationUserManagement({
             <label htmlFor="organisation-status-filter">
               Status
             </label>
-            <select
+            <ModernSelect<StatusFilter>
               id="organisation-status-filter"
               value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(
-                  event.target.value as StatusFilter,
-                )
-              }
-            >
-              <option value="ALL">All statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'ALL', label: 'All statuses' },
+                { value: 'ACTIVE', label: 'Active' },
+                { value: 'INACTIVE', label: 'Inactive' },
+              ]}
+            />
           </div>
 
           <button
@@ -590,34 +718,30 @@ export default function OrganisationUserManagement({
         </div>
 
         {usersError && (
-          <p role="alert" style={{ color: '#dc2626' }}>
+          <p role="alert" className="wt-error">
             {usersError}
           </p>
         )}
 
         {directoryMessage && (
-          <p role="status" style={{ color: '#15803d' }}>
+          <p role="status" className="wt-success">
             {directoryMessage}
           </p>
         )}
 
         {loadingUsers ? (
           <p role="status">Loading organisation users...</p>
+        ) : !usersLoaded ? (
+          <div className="wt-empty" role="status">Unable to load the directory. Check the error above and try Refresh.</div>
         ) : filteredUsers.length === 0 ? (
-          <p style={{ padding: '20px 0', color: '#64748b' }}>
+          <p className="wt-empty">
             {users.length === 0
               ? 'No organisation users found.'
               : 'No users match your search or filters.'}
           </p>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                textAlign: 'left',
-              }}
-            >
+          <div className="wt-table-wrap">
+            <table>
               <thead>
                 <tr>
                   {[
@@ -705,6 +829,7 @@ export default function OrganisationUserManagement({
                       >
                         <button
                           type="button"
+                          className="wt-action"
                           disabled={changingStatusId !== null}
                           onClick={() => startEditing(user)}
                         >
@@ -713,6 +838,7 @@ export default function OrganisationUserManagement({
 
                         <button
                           type="button"
+                          className="wt-action"
                           disabled={changingStatusId !== null}
                           onClick={() =>
                             void handleStatusChange(user)
@@ -745,8 +871,9 @@ export default function OrganisationUserManagement({
             color: '#64748b',
           }}
         >
-          Showing {filteredUsers.length} of {users.length}
-          {' '}organisation users.
+          {usersLoaded
+            ? `Showing ${filteredUsers.length} of ${users.length} organisation users.`
+            : 'Directory data unavailable.'}
         </p>
       </section>
 

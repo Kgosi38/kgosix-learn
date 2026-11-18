@@ -1,13 +1,17 @@
 
 package za.co.kgosix.learn;
 
-import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.HttpSession;
 
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -23,9 +27,12 @@ import za.co.kgosix.learn.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -57,6 +64,10 @@ class PlatformAdminVisibilityTest {
                 .apply(springSecurity())
                 .build();
     }
+
+    // =========================================================
+    // TEST DATA HELPERS
+    // =========================================================
 
     private Organisation createOrganisation(
             String name,
@@ -107,11 +118,60 @@ class PlatformAdminVisibilityTest {
         return internshipRepository.saveAndFlush(internship);
     }
 
+    // =========================================================
+    // SESSION AUTHENTICATION HELPER
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // PLATFORM ADMIN VISIBILITY TEST
+    // =========================================================
+
     @Test
     void platformAdminCanViewInternshipsAcrossOrganisations()
             throws Exception {
 
-        String suffix = UUID.randomUUID().toString();
+        // Short UUID prevents overly long login emails.
+        String suffix = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         // Create platform administrator.
 
@@ -182,16 +242,19 @@ class PlatformAdminVisibilityTest {
                 "Organisation B Internship"
         );
 
-        // Verify the platform administrator can see both
-        // internships, even when other records exist.
+        // Log in through the real authentication endpoint.
 
-        mockMvc()
-                .perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession platformAdminSession =
+                loginAndGetSession(mvc, platformAdmin);
+
+        // Verify the platform administrator can see
+        // internships belonging to both organisations.
+
+        mvc.perform(
                         get("/api/internships/mine")
-                                .with(httpBasic(
-                                        platformAdmin.getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(platformAdminSession)
                 )
                 .andExpect(status().isOk())
 

@@ -1,6 +1,7 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -8,10 +9,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,9 +36,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -92,7 +97,7 @@ class InternshipHoursSummaryIntegrationTest {
 
         Fixture fixture = transactionTemplate().execute(status -> {
 
-            String suffix = UUID.randomUUID().toString();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
 
             Organisation organisation = new Organisation();
             organisation.setName("Hours API Test " + suffix);
@@ -201,6 +206,44 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            String email,
+            String password
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(email, password);
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create a session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
     // HOURS CALCULATIONS AND PROGRESS STATUS
     // =========================================================
 
@@ -219,7 +262,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -247,7 +291,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -259,19 +304,27 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(jsonPath("$.rejectedHours").value(0))
                 .andExpect(jsonPath("$.remainingHours").value(480.0))
                 .andExpect(jsonPath("$.completionPercentage").value(0))
-                .andExpect(jsonPath("$.progressStatus").value("NOT_STARTED"));
+                .andExpect(jsonPath("$.progressStatus")
+                        .value("NOT_STARTED"));
     }
 
     @Test
-    void missingRequiredHoursReturnsNullProgress() throws Exception {
+    void missingRequiredHoursReturnsNullProgress()
+            throws Exception {
 
         Fixture fixture = createFixture(null);
 
-        addEntry(fixture, 1, "8.00", LogbookStatus.APPROVED);
+        addEntry(
+                fixture,
+                1,
+                "8.00",
+                LogbookStatus.APPROVED
+        );
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -287,11 +340,13 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(jsonPath("$.completionPercentage").value(
                         org.hamcrest.Matchers.nullValue()
                 ))
-                .andExpect(jsonPath("$.progressStatus").value("NOT_CONFIGURED"));
+                .andExpect(jsonPath("$.progressStatus")
+                        .value("NOT_CONFIGURED"));
     }
 
     @Test
-    void completionIsCappedAtOneHundredPercent() throws Exception {
+    void completionIsCappedAtOneHundredPercent()
+            throws Exception {
 
         Fixture fixture = createFixture(
                 new BigDecimal("10.00")
@@ -302,7 +357,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -310,12 +366,15 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvedHours").value(16.0))
                 .andExpect(jsonPath("$.remainingHours").value(0))
-                .andExpect(jsonPath("$.completionPercentage").value(100.0))
-                .andExpect(jsonPath("$.progressStatus").value("COMPLETED"));
+                .andExpect(jsonPath("$.completionPercentage")
+                        .value(100.0))
+                .andExpect(jsonPath("$.progressStatus")
+                        .value("COMPLETED"));
     }
 
     @Test
-    void exactlyRequiredHoursReturnsCompleted() throws Exception {
+    void exactlyRequiredHoursReturnsCompleted()
+            throws Exception {
 
         Fixture fixture = createFixture(
                 new BigDecimal("16.00")
@@ -326,7 +385,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -335,8 +395,10 @@ class InternshipHoursSummaryIntegrationTest {
                 .andExpect(jsonPath("$.requiredHours").value(16.0))
                 .andExpect(jsonPath("$.approvedHours").value(16.0))
                 .andExpect(jsonPath("$.remainingHours").value(0))
-                .andExpect(jsonPath("$.completionPercentage").value(100.0))
-                .andExpect(jsonPath("$.progressStatus").value("COMPLETED"));
+                .andExpect(jsonPath("$.completionPercentage")
+                        .value(100.0))
+                .andExpect(jsonPath("$.progressStatus")
+                        .value("COMPLETED"));
     }
 
     // =========================================================
@@ -352,7 +414,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.supervisor().getEmail(),
                                         PASSWORD
                                 ))
@@ -369,7 +432,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.admin().getEmail(),
                                         PASSWORD
                                 ))
@@ -378,7 +442,8 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     @Test
-    void otherOrganisationAdminCannotViewHours() throws Exception {
+    void otherOrganisationAdminCannotViewHours()
+            throws Exception {
 
         Fixture owner = createFixture(
                 new BigDecimal("480.00")
@@ -390,7 +455,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(owner.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         outsider.admin().getEmail(),
                                         PASSWORD
                                 ))
@@ -411,7 +477,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(owner.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         outsider.intern().getEmail(),
                                         PASSWORD
                                 ))
@@ -420,7 +487,8 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     @Test
-    void unassignedSupervisorCannotViewHours() throws Exception {
+    void unassignedSupervisorCannotViewHours()
+            throws Exception {
 
         Fixture fixture = createFixture(
                 new BigDecimal("480.00")
@@ -430,7 +498,10 @@ class InternshipHoursSummaryIntegrationTest {
                 status -> createUser(
                         fixture.organisation().getId(),
                         "Unassigned Hours Supervisor",
-                        "unassigned-" + UUID.randomUUID()
+                        "unassigned-"
+                                + UUID.randomUUID()
+                                .toString()
+                                .substring(0, 8)
                                 + "@example.test",
                         UserRole.SUPERVISOR
                 )
@@ -440,7 +511,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         unassignedSupervisor.getEmail(),
                                         PASSWORD
                                 ))
@@ -449,7 +521,8 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     @Test
-    void unauthenticatedRequestIsRejected() throws Exception {
+    void unauthenticatedRequestIsRejected()
+            throws Exception {
 
         Fixture fixture = createFixture(
                 new BigDecimal("480.00")
@@ -462,7 +535,8 @@ class InternshipHoursSummaryIntegrationTest {
     }
 
     @Test
-    void nonexistentInternshipReturnsNotFound() throws Exception {
+    void nonexistentInternshipReturnsNotFound()
+            throws Exception {
 
         Fixture fixture = createFixture(
                 new BigDecimal("480.00")
@@ -470,7 +544,8 @@ class InternshipHoursSummaryIntegrationTest {
 
         mockMvc.perform(
                         get(hoursUrl(Long.MAX_VALUE))
-                                .with(httpBasic(
+                                .session(loginAndGetSession(
+                                        mockMvc,
                                         fixture.intern().getEmail(),
                                         PASSWORD
                                 ))

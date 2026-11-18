@@ -1,14 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
-import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.HttpSession;
 
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -27,8 +30,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -73,15 +77,26 @@ class LogbookSupervisorReviewControllerIntegrationTest {
     ) {
     }
 
+    // =========================================================
+    // TEST DATA
+    // =========================================================
+
     private Fixture createFixture(String label) {
 
-        String suffix = label + "-" + UUID.randomUUID();
+        String suffix = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
-        organisation.setName("Review API " + label);
+
+        organisation.setName(
+                "Review API " + label + " " + suffix
+        );
+
         organisation.setContactEmail(
                 "review-org-" + suffix + "@example.test"
         );
+
         organisation = organisationRepository.saveAndFlush(
                 organisation
         );
@@ -144,17 +159,63 @@ class LogbookSupervisorReviewControllerIntegrationTest {
             String suffix
     ) {
 
+        String email = name.toLowerCase()
+                .replace(" ", "-")
+                + "-"
+                + suffix
+                + "@example.test";
+
         return userRepository.saveAndFlush(
                 new User(
                         organisationId,
                         name,
-                        name.toLowerCase().replace(" ", "-")
-                                + "-" + UUID.randomUUID()
-                                + "-" + suffix + "@example.test",
+                        email,
                         passwordEncoder.encode(PASSWORD),
                         role
                 )
         );
+    }
+
+    // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
     }
 
     private String approveUrl(Long entryId) {
@@ -165,17 +226,24 @@ class LogbookSupervisorReviewControllerIntegrationTest {
         return "/api/logbook-entries/" + entryId + "/reject";
     }
 
+    // =========================================================
+    // TEST 1: ASSIGNED SUPERVISOR CAN APPROVE
+    // =========================================================
+
     @Test
     void assignedSupervisorCanApproveEntry() throws Exception {
 
         Fixture fixture = createFixture("approve");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                 )
                 .andExpect(status().isOk())
@@ -183,24 +251,32 @@ class LogbookSupervisorReviewControllerIntegrationTest {
                 .andExpect(jsonPath("$.reviewedAt").isNotEmpty());
     }
 
+    // =========================================================
+    // TEST 2: SUPERVISOR CAN REJECT WITH FEEDBACK
+    // =========================================================
+
     @Test
-    void assignedSupervisorCanRejectWithFeedback() throws Exception {
+    void assignedSupervisorCanRejectWithFeedback()
+            throws Exception {
 
         Fixture fixture = createFixture("reject");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post(rejectUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                {
-                                  "feedback": "Please add more details."
-                                }
-                                """)
+                                        {
+                                          "feedback": "Please add more details."
+                                        }
+                                        """)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"))
@@ -208,59 +284,85 @@ class LogbookSupervisorReviewControllerIntegrationTest {
                         .value("Please add more details."));
     }
 
+    // =========================================================
+    // TEST 3: INTERN CANNOT APPROVE
+    // =========================================================
+
     @Test
     void internCannotApproveEntry() throws Exception {
 
         Fixture fixture = createFixture("intern-approve");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 4: INTERN CANNOT REJECT
+    // =========================================================
 
     @Test
     void internCannotRejectEntry() throws Exception {
 
         Fixture fixture = createFixture("intern-reject");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
                         post(rejectUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                {
-                                  "feedback": "Not authorised"
-                                }
-                                """)
+                                        {
+                                          "feedback": "Not authorised"
+                                        }
+                                        """)
                 )
                 .andExpect(status().isForbidden());
     }
 
+    // =========================================================
+    // TEST 5: UNASSIGNED SUPERVISOR CANNOT APPROVE
+    // =========================================================
+
     @Test
-    void unassignedSupervisorCannotApproveEntry() throws Exception {
+    void unassignedSupervisorCannotApproveEntry()
+            throws Exception {
 
         Fixture fixture = createFixture("unassigned");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.otherSupervisor()
+        );
+
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.otherSupervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 6: CROSS-ORGANISATION REJECTION DENIED
+    // =========================================================
 
     @Test
     void crossOrganisationSupervisorCannotRejectEntry()
@@ -269,88 +371,118 @@ class LogbookSupervisorReviewControllerIntegrationTest {
         Fixture fixtureA = createFixture("organisation-a");
         Fixture fixtureB = createFixture("organisation-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixtureA.supervisor()
+        );
+
+        mvc.perform(
                         post(rejectUrl(fixtureB.entry().getId()))
-                                .with(httpBasic(
-                                        fixtureA.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                {
-                                  "feedback": "Not authorised"
-                                }
-                                """)
+                                        {
+                                          "feedback": "Not authorised"
+                                        }
+                                        """)
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 7: APPROVAL WITHOUT CSRF IS REJECTED
+    // =========================================================
 
     @Test
     void approvalWithoutCsrfIsRejected() throws Exception {
 
         Fixture fixture = createFixture("csrf");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        // Login requires a valid CSRF token.
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        // Deliberately omit CSRF from the approval request.
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
 
+    // =========================================================
+    // TEST 8: REJECTION WITHOUT FEEDBACK IS INVALID
+    // =========================================================
+
     @Test
-    void rejectionWithoutFeedbackIsRejected() throws Exception {
+    void rejectionWithoutFeedbackIsRejected()
+            throws Exception {
 
         Fixture fixture = createFixture("feedback");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post(rejectUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
-                                {
-                                  "feedback": ""
-                                }
-                                """)
+                                        {
+                                          "feedback": ""
+                                        }
+                                        """)
                 )
                 .andExpect(status().isBadRequest());
     }
+
+    // =========================================================
+    // TEST 9: DUPLICATE APPROVAL IS REJECTED
+    // =========================================================
 
     @Test
     void cannotApproveEntryTwice() throws Exception {
 
         Fixture fixture = createFixture("duplicate");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                 )
                 .andExpect(status().isOk());
 
-        mockMvc().perform(
+        mvc.perform(
                         post(approveUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                 )
                 .andExpect(status().isConflict());
     }
 
+    // =========================================================
+    // TEST 10: UNAUTHENTICATED APPROVAL IS REJECTED
+    // =========================================================
+
     @Test
-    void unauthenticatedApprovalIsRejected() throws Exception {
+    void unauthenticatedApprovalIsRejected()
+            throws Exception {
 
         Fixture fixture = createFixture("unauthenticated");
 

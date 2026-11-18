@@ -1,14 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -28,7 +31,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -41,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LogbookUpdateControllerIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     private WebApplicationContext context;
@@ -67,6 +72,28 @@ class LogbookUpdateControllerIntegrationTest {
                 .build();
     }
 
+    private MockHttpSession loginAndGetSession(User user) throws Exception {
+        MockMvc mvc = mockMvc();
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(user.getEmail(), PASSWORD);
+
+        MvcResult result = mvc.perform(
+                post(LOGIN_URL)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginBody)
+        ).andExpect(status().isOk()).andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+        assertNotNull(session, "Successful login must create an authenticated session");
+        assertInstanceOf(MockHttpSession.class, session);
+        return (MockHttpSession) session;
+    }
+
     private record Fixture(
             User intern,
             User supervisor,
@@ -86,7 +113,7 @@ class LogbookUpdateControllerIntegrationTest {
                         organisationId,
                         name,
                         "logbook-update-"
-                                + UUID.randomUUID()
+                                + UUID.randomUUID().toString().substring(0, 8)
                                 + "@example.test",
                         passwordEncoder.encode(PASSWORD),
                         role
@@ -205,10 +232,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 post(submitUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
         ).andExpect(status().isOk());
     }
@@ -217,10 +241,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                         post(rejectUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.supervisor()))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -242,10 +263,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                         put(updateUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.intern()))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(validUpdate(fixture))
@@ -270,10 +288,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                         put(updateUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.intern()))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(validUpdate(fixture))
@@ -294,10 +309,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validUpdate(fixture))
@@ -305,10 +317,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                         post(submitUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.intern()))
                                 .with(csrf())
                 )
                 .andExpect(status().isOk())
@@ -325,10 +334,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validUpdate(fixture))
@@ -345,19 +351,13 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 post(approveUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.supervisor().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.supervisor()))
                         .with(csrf())
         ).andExpect(status().isOk());
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validUpdate(fixture))
@@ -372,10 +372,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.otherIntern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.otherIntern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validUpdate(fixture))
@@ -391,10 +388,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(organisationB.entry().getId()))
-                        .with(httpBasic(
-                                organisationA.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(organisationA.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validUpdate(organisationB))
@@ -409,10 +403,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(
@@ -431,10 +422,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(
@@ -455,10 +443,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                         put(updateUrl(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.intern()))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(updateBody(
@@ -476,10 +461,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(
@@ -498,10 +480,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -521,10 +500,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(
@@ -545,10 +521,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(
@@ -560,10 +533,7 @@ class LogbookUpdateControllerIntegrationTest {
 
         mockMvc().perform(
                 put(updateUrl(fixture.entry().getId()))
-                        .with(httpBasic(
-                                fixture.intern().getEmail(),
-                                PASSWORD
-                        ))
+                        .session(loginAndGetSession(fixture.intern()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody(

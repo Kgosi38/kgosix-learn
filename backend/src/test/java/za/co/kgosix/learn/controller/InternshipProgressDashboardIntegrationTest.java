@@ -1,4 +1,5 @@
 
+
 package za.co.kgosix.learn.controller;
 
 import org.junit.jupiter.api.AfterEach;
@@ -7,6 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MvcResult;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -35,8 +39,10 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -75,6 +81,29 @@ class InternshipProgressDashboardIntegrationTest {
 
     private final List<Long> organisationIds = new ArrayList<>();
 
+    private MockHttpSession loginAndGetSession(User user) throws Exception {
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(user.getEmail(), PASSWORD);
+
+        MvcResult result = mockMvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+        assertNotNull(session, "Successful login must create an authenticated session");
+        assertInstanceOf(MockHttpSession.class, session);
+        return (MockHttpSession) session;
+    }
+
     private TransactionTemplate transactionTemplate() {
         return new TransactionTemplate(transactionManager);
     }
@@ -96,7 +125,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         Fixture fixture = transactionTemplate().execute(status -> {
 
-            String suffix = UUID.randomUUID().toString();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
 
             Organisation organisation = new Organisation();
 
@@ -215,10 +244,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(
@@ -264,10 +290,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -293,10 +316,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].approvedHours").value(16.0))
@@ -316,10 +336,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].approvedHours").value(8.0))
@@ -351,10 +368,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        owner.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(owner.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -369,10 +383,7 @@ class InternshipProgressDashboardIntegrationTest {
         // appear in the response.
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        otherOrganisation.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(otherOrganisation.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
@@ -400,10 +411,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.admin()))
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
@@ -422,10 +430,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.intern()))
                 )
                 .andExpect(status().isForbidden());
     }
@@ -439,10 +444,7 @@ class InternshipProgressDashboardIntegrationTest {
 
         mockMvc.perform(
                         get(DASHBOARD_URL)
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(loginAndGetSession(fixture.supervisor()))
                 )
                 .andExpect(status().isForbidden());
     }

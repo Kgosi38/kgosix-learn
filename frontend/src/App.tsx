@@ -10,6 +10,7 @@ import InternshipProgressDashboard from './components/internships/InternshipProg
 import InternshipManagement from './components/internships/InternshipManagement'
 import InternDigitalLogbook from './components/logbook/InternDigitalLogbook'
 import SupervisorApprovalDashboard from './components/supervisors/SupervisorApprovalDashboard'
+import NotificationBell from './components/notifications/NotificationBell'
 
 type UserRole =
   | 'PLATFORM_ADMIN'
@@ -484,6 +485,11 @@ function App() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false)
+  const [resetEmail, setResetEmail] = useState('')
+  const [resetLoading, setResetLoading] = useState(false)
+  const [resetMessage, setResetMessage] = useState('')
+  const [resetError, setResetError] = useState('')
 
   const [isLoading, setIsLoading] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
@@ -623,6 +629,46 @@ function App() {
     }
   }
 
+  async function handleForgotPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (resetLoading) return
+
+    setResetError('')
+    setResetMessage('')
+    setResetLoading(true)
+
+    try {
+      const csrf = await getCsrfToken()
+      const response = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          [csrf.headerName]: csrf.token,
+        },
+        body: JSON.stringify({ email: resetEmail.trim() }),
+      })
+
+      if (!response.ok) {
+        throw new Error(
+          'Password recovery is not available yet. Please contact your organisation administrator.',
+        )
+      }
+
+      setResetMessage(
+        'If an account exists for that email address, you will receive password-reset instructions shortly.',
+      )
+    } catch (err) {
+      setResetError(
+        err instanceof Error ? err.message : 'Unable to request a password reset.',
+      )
+    } finally {
+      setResetLoading(false)
+    }
+  }
+
   async function handleLogout() {
     if (isSigningOut) return
 
@@ -745,6 +791,16 @@ function App() {
           <span className="wt-topbar-status">
             <i /> Built for your next chapter
           </span>
+
+          <NotificationBell
+            key={user.id}
+            userId={user.id}
+            onOpenLogbookEntry={() => {
+              if (user.role === 'INTERN') {
+                setInternPage('logbook')
+              }
+            }}
+          />
 
           <div className="admin-avatar">
             {user.fullName.charAt(0).toUpperCase()}
@@ -1286,6 +1342,54 @@ function App() {
             </p>
           </div>
 
+          {forgotPasswordOpen ? (
+            <>
+              <div className="login-heading" style={{ marginTop: 12 }}>
+                <h2>Reset your password</h2>
+                <p>Enter your work email to request a secure password-reset link.</p>
+              </div>
+              <form onSubmit={(event) => void handleForgotPassword(event)}>
+                <div className="form-group">
+                  <label htmlFor="reset-email">Email address</label>
+                  <input
+                    id="reset-email"
+                    type="email"
+                    placeholder="you@company.co.za"
+                    value={resetEmail}
+                    onChange={(event) => setResetEmail(event.target.value)}
+                    autoComplete="email"
+                    required
+                    disabled={resetLoading}
+                  />
+                </div>
+                {resetError && (
+                  <p role="alert" style={{ color: '#dc2626', fontSize: 14 }}>
+                    {resetError}
+                  </p>
+                )}
+                {resetMessage && (
+                  <p role="status" style={{ color: '#15803d', fontSize: 14 }}>
+                    {resetMessage}
+                  </p>
+                )}
+                <button type="submit" className="login-button" disabled={resetLoading}>
+                  {resetLoading ? 'Sending request...' : 'Send reset link'}
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotPasswordOpen(false)
+                  setResetError('')
+                  setResetMessage('')
+                }}
+                style={{ marginTop: 16, border: 0, background: 'transparent',
+                  cursor: 'pointer', color: 'inherit', textDecoration: 'underline' }}
+              >
+                Back to sign in
+              </button>
+            </>
+          ) : (
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label htmlFor="email">
@@ -1345,6 +1449,21 @@ function App() {
                   {showPassword ? 'Hide' : 'Show'}
                 </button>
               </div>
+              <div style={{ textAlign: 'right', marginTop: 8, marginBottom: 16 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetEmail(email)
+                    setResetError('')
+                    setResetMessage('')
+                    setForgotPasswordOpen(true)
+                  }}
+                  style={{ border: 0, background: 'transparent', cursor: 'pointer',
+                    color: 'inherit', textDecoration: 'underline', fontSize: 14 }}
+                >
+                  Forgot password?
+                </button>
+              </div>
             </div>
 
             {error && (
@@ -1370,6 +1489,7 @@ function App() {
                 : 'Sign in to WorkTrail'}
             </button>
           </form>
+          )}
 
           <div className="login-help">
             <p>

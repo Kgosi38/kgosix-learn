@@ -1,6 +1,9 @@
 
 package za.co.kgosix.learn;
 
+import jakarta.servlet.http.HttpSession;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.mock.web.MockHttpSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,10 +23,11 @@ import za.co.kgosix.learn.repository.InternshipRepository;
 import za.co.kgosix.learn.repository.OrganisationRepository;
 import za.co.kgosix.learn.repository.UserRepository;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -84,6 +88,33 @@ class InternshipIntegrationTest {
         return userRepository.saveAndFlush(user);
     }
 
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            String email,
+            String password
+    ) throws Exception {
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(email, password);
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+        assertNotNull(session, "Successful login must create a session");
+        assertInstanceOf(MockHttpSession.class, session);
+        return (MockHttpSession) session;
+    }
+
     @Test
     void organisationAdminCanCreateInternshipForOwnOrganisation()
             throws Exception {
@@ -140,7 +171,7 @@ class InternshipIntegrationTest {
         mockMvc()
                 .perform(post("/api/internships")
                         .with(csrf())
-                        .with(httpBasic(adminEmail, adminPassword))
+                        .session(loginAndGetSession(mockMvc(), adminEmail, adminPassword))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isCreated());
@@ -234,7 +265,7 @@ class InternshipIntegrationTest {
         mockMvc()
                 .perform(post("/api/internships")
                         .with(csrf())
-                        .with(httpBasic(adminEmail, adminPassword))
+                        .session(loginAndGetSession(mockMvc(), adminEmail, adminPassword))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isBadRequest());
@@ -304,7 +335,7 @@ class InternshipIntegrationTest {
         mockMvc()
                 .perform(post("/api/internships")
                         .with(csrf())
-                        .with(httpBasic(adminEmail, adminPassword))
+                        .session(loginAndGetSession(mockMvc(), adminEmail, adminPassword))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isBadRequest());

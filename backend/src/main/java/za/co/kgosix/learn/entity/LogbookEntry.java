@@ -60,6 +60,9 @@ public class LogbookEntry {
     )
     private String supervisorFeedback;
 
+    @Column(name = "submitted_at")
+    private OffsetDateTime submittedAt;
+
     @Column(name = "reviewed_at")
     private OffsetDateTime reviewedAt;
 
@@ -133,6 +136,10 @@ public class LogbookEntry {
         return supervisorFeedback;
     }
 
+    public OffsetDateTime getSubmittedAt() {
+        return submittedAt;
+    }
+
     public OffsetDateTime getReviewedAt() {
         return reviewedAt;
     }
@@ -166,6 +173,7 @@ public class LogbookEntry {
         this.hoursWorked = hoursWorked;
         this.status = LogbookStatus.DRAFT;
         this.supervisorFeedback = null;
+        this.submittedAt = null;
         this.reviewedAt = null;
     }
 
@@ -178,6 +186,7 @@ public class LogbookEntry {
         }
 
         this.status = LogbookStatus.SUBMITTED;
+        this.submittedAt = OffsetDateTime.now();
     }
 
     public void approve() {

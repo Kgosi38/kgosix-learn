@@ -1,13 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
-import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.HttpSession;
 
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -26,8 +30,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -38,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LogbookSubmissionControllerIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     private WebApplicationContext context;
@@ -64,19 +70,27 @@ class LogbookSubmissionControllerIntegrationTest {
                 .build();
     }
 
+    // =========================================================
+    // TEST FIXTURES
+    // =========================================================
+
     private record Fixture(
             User intern,
             User supervisor,
             LogbookEntry entry
-    ) {
-    }
+    ) {}
 
     private Fixture createFixture(String label) {
 
-        String unique = label + "-" + UUID.randomUUID();
+        // Keep test emails short enough for login validation.
+        String unique = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
-        organisation.setName("Submission API Test " + label);
+        organisation.setName(
+                "Submission API Test " + label + " " + unique
+        );
         organisation.setContactEmail(
                 "submit-org-" + unique + "@example.test"
         );
@@ -128,21 +142,70 @@ class LogbookSubmissionControllerIntegrationTest {
         return new Fixture(intern, supervisor, entry);
     }
 
+    // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+
+        MvcResult result = mvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
     private String endpoint(Long entryId) {
         return "/api/logbook-entries/" + entryId + "/submit";
     }
+
+    // =========================================================
+    // TEST 1: INTERN CAN SUBMIT OWN DRAFT
+    // =========================================================
 
     @Test
     void internCanSubmitOwnDraftEntry() throws Exception {
 
         Fixture fixture = createFixture("success");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                                 .with(csrf())
                 )
                 .andExpect(status().isOk())
@@ -152,33 +215,50 @@ class LogbookSubmissionControllerIntegrationTest {
                         .value("SUBMITTED"));
     }
 
+    // =========================================================
+    // TEST 2: UNAUTHENTICATED SUBMISSION IS REJECTED
+    // =========================================================
+
     @Test
     void unauthenticatedSubmissionIsRejected() throws Exception {
 
         Fixture fixture = createFixture("unauthenticated");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
                                 .with(csrf())
                 )
                 .andExpect(status().isUnauthorized());
     }
 
+    // =========================================================
+    // TEST 3: SUPERVISOR CANNOT SUBMIT AN ENTRY
+    // =========================================================
+
     @Test
     void supervisorCannotSubmitLogbookEntry() throws Exception {
 
         Fixture fixture = createFixture("supervisor");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession supervisorSession = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(supervisorSession)
                                 .with(csrf())
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 4: INTERN CANNOT SUBMIT ANOTHER INTERN'S ENTRY
+    // =========================================================
 
     @Test
     void internCannotSubmitAnotherInternsEntry() throws Exception {
@@ -186,53 +266,72 @@ class LogbookSubmissionControllerIntegrationTest {
         Fixture fixtureA = createFixture("intern-a");
         Fixture fixtureB = createFixture("intern-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixtureA.intern()
+        );
+
+        mvc.perform(
                         post(endpoint(fixtureB.entry().getId()))
-                                .with(httpBasic(
-                                        fixtureA.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                                 .with(csrf())
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 5: SUBMISSION WITHOUT CSRF TOKEN IS REJECTED
+    // =========================================================
 
     @Test
     void submissionWithoutCsrfTokenIsRejected() throws Exception {
 
         Fixture fixture = createFixture("csrf");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        // Authenticate first using a valid CSRF token.
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        // Deliberately omit the CSRF token on submission.
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 6: CANNOT SUBMIT THE SAME ENTRY TWICE
+    // =========================================================
 
     @Test
     void cannotSubmitSameEntryTwice() throws Exception {
 
         Fixture fixture = createFixture("duplicate");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        // First submission succeeds.
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                                 .with(csrf())
                 )
                 .andExpect(status().isOk());
 
-        mockMvc().perform(
+        // Second submission using the same session is rejected.
+        mvc.perform(
                         post(endpoint(fixture.entry().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                                 .with(csrf())
                 )
                 .andExpect(status().isConflict());

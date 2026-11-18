@@ -1,7 +1,6 @@
 
 package za.co.kgosix.learn.controller;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +29,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -41,11 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
-
     private static final String AUTH_URL = "/api/auth/me";
-
     private static final String LOGIN_URL = "/api/auth/login";
-
     private static final String LOGOUT_URL = "/api/auth/logout";
 
     @Autowired
@@ -86,9 +81,7 @@ class AuthControllerIntegrationTest {
             String suffix = UUID.randomUUID().toString();
 
             Organisation organisation = new Organisation();
-
             organisation.setName("Auth API Test " + suffix);
-
             organisation.setContactEmail(
                     "auth-org-" + suffix + "@example.test"
             );
@@ -153,20 +146,18 @@ class AuthControllerIntegrationTest {
     }
 
     // =========================================================
-    // EXISTING HTTP BASIC AUTHENTICATION TESTS
+    // SESSION-BASED PROFILE TESTS
     // =========================================================
 
     @Test
     void validCredentialsReturnCurrentUser() throws Exception {
 
         Fixture fixture = createFixture(UserRole.INTERN);
+        MockHttpSession session = loginAndGetSession(fixture);
 
         mockMvc.perform(
                         get(AUTH_URL)
-                                .with(httpBasic(
-                                        fixture.user().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(
@@ -192,13 +183,11 @@ class AuthControllerIntegrationTest {
     void administratorCanRetrieveOwnProfile() throws Exception {
 
         Fixture fixture = createFixture(UserRole.ADMIN);
+        MockHttpSession session = loginAndGetSession(fixture);
 
         mockMvc.perform(
                         get(AUTH_URL)
-                                .with(httpBasic(
-                                        fixture.user().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("ADMIN"))
@@ -213,12 +202,17 @@ class AuthControllerIntegrationTest {
         Fixture fixture = createFixture(UserRole.INTERN);
 
         mockMvc.perform(
-                        get(AUTH_URL)
-                                .with(httpBasic(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
                                         fixture.user().getEmail(),
                                         "IncorrectPassword123!"
                                 ))
                 )
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get(AUTH_URL))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -244,8 +238,10 @@ class AuthControllerIntegrationTest {
         });
 
         mockMvc.perform(
-                        get(AUTH_URL)
-                                .with(httpBasic(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginJson(
                                         fixture.user().getEmail(),
                                         PASSWORD
                                 ))
@@ -261,7 +257,6 @@ class AuthControllerIntegrationTest {
     void validLoginCreatesAuthenticatedSession() throws Exception {
 
         Fixture fixture = createFixture(UserRole.INTERN);
-
         MockHttpSession session = loginAndGetSession(fixture);
 
         mockMvc.perform(
@@ -365,7 +360,6 @@ class AuthControllerIntegrationTest {
     void logoutInvalidatesAuthenticatedSession() throws Exception {
 
         Fixture fixture = createFixture(UserRole.INTERN);
-
         MockHttpSession session = loginAndGetSession(fixture);
 
         mockMvc.perform(
@@ -381,9 +375,12 @@ class AuthControllerIntegrationTest {
                 )
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(
-                        get(AUTH_URL)
-                )
+        assertTrue(
+                session.isInvalid(),
+                "Logout must invalidate the authenticated session"
+        );
+
+        mockMvc.perform(get(AUTH_URL))
                 .andExpect(status().isUnauthorized());
     }
 

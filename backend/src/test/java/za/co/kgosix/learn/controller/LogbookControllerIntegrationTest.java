@@ -1,13 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -23,8 +27,9 @@ import za.co.kgosix.learn.repository.UserRepository;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -65,9 +70,15 @@ class LogbookControllerIntegrationTest {
     ) {
     }
 
+    // =========================================================
+    // TEST DATA
+    // =========================================================
+
     private Fixture createFixture(String suffix) {
 
-        String unique = suffix + "-" + UUID.randomUUID();
+        String unique = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
         organisation.setName("Logbook API Test " + suffix);
@@ -113,6 +124,52 @@ class LogbookControllerIntegrationTest {
         return new Fixture(intern, supervisor, internship);
     }
 
+    // =========================================================
+    // SESSION AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // REQUEST BODY
+    // =========================================================
+
     private String requestBody(Long internshipId) {
         return """
                 {
@@ -124,17 +181,25 @@ class LogbookControllerIntegrationTest {
                 """.formatted(internshipId, LocalDate.now());
     }
 
+    // =========================================================
+    // TEST 1: INTERN CAN CREATE LOGBOOK ENTRY
+    // =========================================================
+
     @Test
     void internCanCreateLogbookEntry() throws Exception {
 
         Fixture fixture = createFixture("create");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
                         post("/api/logbook-entries")
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(
@@ -149,6 +214,10 @@ class LogbookControllerIntegrationTest {
                         "$.status"
                 ).value("DRAFT"));
     }
+
+    // =========================================================
+    // TEST 2: UNAUTHENTICATED REQUEST IS REJECTED
+    // =========================================================
 
     @Test
     void unauthenticatedRequestIsRejected() throws Exception {
@@ -166,17 +235,25 @@ class LogbookControllerIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // =========================================================
+    // TEST 3: SUPERVISOR CANNOT CREATE LOGBOOK ENTRY
+    // =========================================================
+
     @Test
     void supervisorCannotCreateLogbookEntry() throws Exception {
 
         Fixture fixture = createFixture("supervisor");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         post("/api/logbook-entries")
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(
@@ -186,6 +263,10 @@ class LogbookControllerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    // =========================================================
+    // TEST 4: INTERN CANNOT CREATE ENTRY FOR ANOTHER INTERNSHIP
+    // =========================================================
+
     @Test
     void internCannotCreateEntryForAnotherInternship()
             throws Exception {
@@ -193,12 +274,16 @@ class LogbookControllerIntegrationTest {
         Fixture fixtureA = createFixture("intern-a");
         Fixture fixtureB = createFixture("intern-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixtureA.intern()
+        );
+
+        mvc.perform(
                         post("/api/logbook-entries")
-                                .with(httpBasic(
-                                        fixtureA.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(
@@ -208,17 +293,26 @@ class LogbookControllerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    // =========================================================
+    // TEST 5: POST WITHOUT CSRF TOKEN IS REJECTED
+    // =========================================================
+
     @Test
     void postWithoutCsrfTokenIsRejected() throws Exception {
 
         Fixture fixture = createFixture("csrf");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession session = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        // Deliberately omit the CSRF token from this request.
+        mvc.perform(
                         post("/api/logbook-entries")
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody(
                                         fixture.internship().getId()

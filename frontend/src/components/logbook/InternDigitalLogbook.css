@@ -1,0 +1,41 @@
+/* WorkTrail internship selector. Scoped to avoid changing other forms. */
+.wt-intern-workspace .wt-modern-internship-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 24px;
+  border: 1px solid #dce9df;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 24px rgba(28, 76, 45, .04);
+}
+.wt-intern-workspace .wt-picker-heading { display: flex; align-items: center; gap: 13px; }
+.wt-intern-workspace .wt-picker-heading-icon { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #e8f4eb; color: #2e7649; }
+.wt-intern-workspace .wt-picker-heading-icon svg { width: 22px; height: 22px; }
+.wt-intern-workspace .wt-picker-title { display: block; margin: 0; color: #244b34; font-size: 14px; font-weight: 750; line-height: 1.4; }
+.wt-intern-workspace .wt-picker-description { margin: 4px 0 0; color: #819487; font-size: 12px; line-height: 1.5; }
+.wt-intern-workspace .wt-picker-select-wrap { position: relative; min-width: 0; }
+.wt-intern-workspace .wt-picker-select {
+  display: block; width: 100%; min-width: 0; height: 54px;
+  padding: 0 50px 0 17px; border: 1px solid #d9e6dc;
+  border-radius: 12px; background: #f9fcf9; color: #294b37;
+  font: inherit; font-size: 14px; font-weight: 650;
+  appearance: none; -webkit-appearance: none;
+  cursor: pointer; text-overflow: ellipsis;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+.wt-intern-workspace .wt-picker-select:hover:not(:disabled) { border-color: #8ab99a; background: #fff; }
+.wt-intern-workspace .wt-picker-select:focus-visible { outline: 0; border-color: #348a55; box-shadow: 0 0 0 4px rgba(52, 138, 85, .14); background: #fff; }
+.wt-intern-workspace .wt-picker-select:disabled { opacity: .65; cursor: not-allowed; }
+.wt-intern-workspace .wt-picker-chevron { position: absolute; right: 17px; top: 50%; transform: translateY(-50%); width: 19px; height: 19px; color: #427b55; pointer-events: none; }
+.wt-intern-workspace .wt-picker-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.wt-intern-workspace .wt-picker-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: #edf1ee; color: #607267; font-size: 12px; font-weight: 700; }
+.wt-intern-workspace .wt-picker-status-active { background: #e5f5e9; color: #237342; }
+.wt-intern-workspace .wt-picker-status-completed { background: #e6f1ff; color: #245b94; }
+.wt-intern-workspace .wt-picker-status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.wt-intern-workspace .wt-picker-dates { color: #7c8f83; font-size: 12px; line-height: 1.5; }
+.wt-intern-workspace .wt-picker-message { margin: 0; color: #667c6d; font-size: 13px; }
+@media (max-width: 600px) {
+  .wt-intern-workspace .wt-modern-internship-picker { padding: 18px 16px; }
+  .wt-intern-workspace .wt-picker-select { font-size: 13px; }
+}

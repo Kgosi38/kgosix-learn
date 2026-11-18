@@ -9,7 +9,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import za.co.kgosix.learn.entity.Internship;
+import za.co.kgosix.learn.enums.InternshipStatus;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,6 +40,26 @@ public interface InternshipRepository
 
     List<Internship> findBySupervisorId(
             Long supervisorId
+    );
+
+    // =========================================================
+    // FIND ACTIVE INTERNSHIPS ELIGIBLE FOR REMINDERS
+    // =========================================================
+
+    @Query("""
+            SELECT i
+            FROM Internship i
+            WHERE i.status = :status
+              AND i.startDate <= :today
+              AND (
+                  i.endDate IS NULL
+                  OR i.endDate >= :today
+              )
+            ORDER BY i.id ASC
+            """)
+    List<Internship> findActiveInternshipsForReminders(
+            @Param("status") InternshipStatus status,
+            @Param("today") LocalDate today
     );
 
     // =========================================================

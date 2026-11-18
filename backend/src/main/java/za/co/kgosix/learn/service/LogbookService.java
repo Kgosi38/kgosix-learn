@@ -35,17 +35,20 @@ public class LogbookService {
     private final LogbookAuditEventRepository auditRepository;
     private final InternshipRepository internshipRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public LogbookService(
             LogbookEntryRepository logbookEntryRepository,
             LogbookAuditEventRepository auditRepository,
             InternshipRepository internshipRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            NotificationService notificationService
     ) {
         this.logbookEntryRepository = logbookEntryRepository;
         this.auditRepository = auditRepository;
         this.internshipRepository = internshipRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     // =========================================================
@@ -65,7 +68,6 @@ public class LogbookService {
             );
         }
 
-        // Lock internship before checking its status.
         Internship internship = internshipRepository
                 .findByIdForUpdate(request.internshipId())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -271,7 +273,6 @@ public class LogbookService {
             );
         }
 
-        // First locate the entry to identify its internship.
         LogbookEntry entry = logbookEntryRepository
                 .findById(entryId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -279,7 +280,6 @@ public class LogbookService {
                         "Logbook entry not found"
                 ));
 
-        // Lock the internship before validating or changing the entry.
         Internship internship = internshipRepository
                 .findByIdForUpdate(entry.getInternshipId())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -373,7 +373,6 @@ public class LogbookService {
                         "Logbook entry not found"
                 ));
 
-        // The same lock is used by internship completion.
         Internship internship = internshipRepository
                 .findByIdForUpdate(entry.getInternshipId())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -416,6 +415,17 @@ public class LogbookService {
                 LogbookAuditAction.SUBMITTED,
                 previousStatus,
                 null
+        );
+
+        // Notify the assigned supervisor.
+        notificationService.createNotification(
+                internship.getSupervisorId(),
+                "LOGBOOK_SUBMITTED",
+                "New logbook awaiting approval",
+                "An intern submitted a logbook entry for "
+                        + entry.getEntryDate()
+                        + ". Please review it.",
+                entry.getId()
         );
 
         return entry;
@@ -464,6 +474,24 @@ public class LogbookService {
                 LogbookAuditAction.APPROVED,
                 previousStatus,
                 null
+        );
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        // Notify the intern.
+        notificationService.createNotification(
+                internship.getInternId(),
+                "LOGBOOK_APPROVED",
+                "Logbook approved",
+                "Your logbook entry for "
+                        + entry.getEntryDate()
+                        + " has been approved.",
+                entry.getId()
         );
 
         return entry;
@@ -529,6 +557,24 @@ public class LogbookService {
                 LogbookAuditAction.REJECTED,
                 previousStatus,
                 feedback
+        );
+
+        Internship internship = internshipRepository
+                .findById(entry.getInternshipId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Internship not found"
+                ));
+
+        // Notify the intern.
+        notificationService.createNotification(
+                internship.getInternId(),
+                "LOGBOOK_REJECTED",
+                "Logbook needs changes",
+                "Your logbook entry for "
+                        + entry.getEntryDate()
+                        + " was rejected. Review the supervisor's feedback.",
+                entry.getId()
         );
 
         return entry;

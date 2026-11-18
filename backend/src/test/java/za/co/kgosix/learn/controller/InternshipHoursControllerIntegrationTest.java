@@ -1,12 +1,16 @@
 
 package za.co.kgosix.learn.controller;
 
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -25,9 +29,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -68,8 +75,7 @@ class InternshipHoursControllerIntegrationTest {
             User intern,
             User supervisor,
             Internship internship
-    ) {
-    }
+    ) {}
 
     private User createUser(
             Long organisationId,
@@ -92,10 +98,12 @@ class InternshipHoursControllerIntegrationTest {
             String suffix,
             BigDecimal requiredHours
     ) {
-        String unique = suffix + "-" + UUID.randomUUID();
+        String unique = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
-        organisation.setName("Hours Test " + suffix);
+        organisation.setName("Hours Test " + suffix + " " + unique);
         organisation.setContactEmail(
                 "hours-" + unique + "@example.test"
         );
@@ -144,6 +152,38 @@ class InternshipHoursControllerIntegrationTest {
                 supervisor,
                 internship
         );
+    }
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(user.getEmail(), PASSWORD);
+
+        MvcResult result = mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result.getRequest().getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+        assertInstanceOf(MockHttpSession.class, session);
+
+        return (MockHttpSession) session;
     }
 
     private void createEntry(
@@ -213,27 +253,23 @@ class InternshipHoursControllerIntegrationTest {
 
         Long internshipId = fixture.internship().getId();
 
-        // 15 separate days, each with 8 approved hours.
-        // Total approved hours = 120.
-        createApprovedEntries(
-                internshipId,
-                25,
-                15,
-                "8.00"
-        );
+        // 15 days x 8 hours = 120 approved hours.
+        createApprovedEntries(internshipId, 25, 15, "8.00");
 
-        // Other statuses must not count as approved hours.
+        // These hours must not count towards completion.
         createEntry(internshipId, 9, "8.00", "SUBMITTED");
         createEntry(internshipId, 8, "8.00", "SUBMITTED");
         createEntry(internshipId, 7, "8.00", "DRAFT");
         createEntry(internshipId, 6, "4.00", "REJECTED");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
+        );
+
+        mvc.perform(
                         get(hoursUrl(internshipId))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvedHours").value(120.0))
@@ -252,12 +288,14 @@ class InternshipHoursControllerIntegrationTest {
 
         Fixture fixture = createFixture("no-target", null);
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
+        );
+
+        mvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.progressStatus")
@@ -282,12 +320,14 @@ class InternshipHoursControllerIntegrationTest {
                 "SUBMITTED"
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
+        );
+
+        mvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvedHours").value(0.0))
@@ -309,28 +349,19 @@ class InternshipHoursControllerIntegrationTest {
         Long internshipId = fixture.internship().getId();
 
         // 12 days x 8 hours = 96 hours.
-        createApprovedEntries(
-                internshipId,
-                20,
-                12,
-                "8.00"
+        createApprovedEntries(internshipId, 20, 12, "8.00");
+
+        // Additional 4 hours brings total to 100.
+        createEntry(internshipId, 8, "4.00", "APPROVED");
+
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
         );
 
-        // One additional day = 4 hours.
-        // Total = 100 hours.
-        createEntry(
-                internshipId,
-                8,
-                "4.00",
-                "APPROVED"
-        );
-
-        mockMvc().perform(
+        mvc.perform(
                         get(hoursUrl(internshipId))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvedHours").value(100.0))
@@ -354,12 +385,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("200.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, companyA.admin()
+        );
+
+        mvc.perform(
                         get(hoursUrl(companyB.internship().getId()))
-                                .with(httpBasic(
-                                        companyA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
@@ -373,12 +406,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("100.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.intern()
+        );
+
+        mvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk());
     }
@@ -397,12 +432,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("100.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, companyA.intern()
+        );
+
+        mvc.perform(
                         get(hoursUrl(companyB.internship().getId()))
-                                .with(httpBasic(
-                                        companyA.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
@@ -416,12 +453,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("100.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.supervisor()
+        );
+
+        mvc.perform(
                         get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isOk());
     }
@@ -440,12 +479,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("100.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, companyA.supervisor()
+        );
+
+        mvc.perform(
                         get(hoursUrl(companyB.internship().getId()))
-                                .with(httpBasic(
-                                        companyA.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isForbidden());
     }
@@ -459,12 +500,14 @@ class InternshipHoursControllerIntegrationTest {
                 new BigDecimal("100.00")
         );
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+        MockHttpSession session = loginAndGetSession(
+                mvc, fixture.admin()
+        );
+
+        mvc.perform(
                         get(hoursUrl(Long.MAX_VALUE))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(session)
                 )
                 .andExpect(status().isNotFound());
     }
@@ -496,12 +539,24 @@ class InternshipHoursControllerIntegrationTest {
         fixture.admin().setEnabled(false);
         userRepository.saveAndFlush(fixture.admin());
 
-        mockMvc().perform(
-                        get(hoursUrl(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+        MockMvc mvc = mockMvc();
+
+        // Disabled users must not receive a login session.
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                fixture.admin().getEmail(),
+                PASSWORD
+        );
+
+        mvc.perform(
+                        post("/api/auth/login")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
                 )
                 .andExpect(status().isUnauthorized());
     }

@@ -1,14 +1,17 @@
 
 package za.co.kgosix.learn.controller;
 
-import org.junit.jupiter.api.Test;
+import jakarta.servlet.http.HttpSession;
 
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -27,9 +30,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -38,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LogbookVisibilityIntegrationTest {
 
     private static final String PASSWORD = "TestPassword123!";
+
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     private WebApplicationContext context;
@@ -57,6 +64,10 @@ class LogbookVisibilityIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    // =========================================================
+    // MOCK MVC
+    // =========================================================
+
     private MockMvc mockMvc() {
         return MockMvcBuilders
                 .webAppContextSetup(context)
@@ -64,20 +75,30 @@ class LogbookVisibilityIntegrationTest {
                 .build();
     }
 
+    // =========================================================
+    // TEST FIXTURES
+    // =========================================================
+
     private record Fixture(
             User intern,
             User supervisor,
             User admin,
             Internship internship
-    ) {
-    }
+    ) {}
 
     private Fixture createFixture(String label) {
 
-        String unique = label + "-" + UUID.randomUUID();
+        // Short UUID prevents test emails from becoming too long.
+        String unique = UUID.randomUUID()
+                .toString()
+                .substring(0, 8);
 
         Organisation organisation = new Organisation();
-        organisation.setName("Visibility Test " + label);
+
+        organisation.setName(
+                "Visibility Test " + label + " " + unique
+        );
+
         organisation.setContactEmail(
                 "visibility-org-" + unique + "@example.test"
         );
@@ -86,6 +107,7 @@ class LogbookVisibilityIntegrationTest {
                 organisation
         );
 
+        // Create intern
         User intern = userRepository.saveAndFlush(
                 new User(
                         organisation.getId(),
@@ -96,6 +118,7 @@ class LogbookVisibilityIntegrationTest {
                 )
         );
 
+        // Create supervisor
         User supervisor = userRepository.saveAndFlush(
                 new User(
                         organisation.getId(),
@@ -106,6 +129,7 @@ class LogbookVisibilityIntegrationTest {
                 )
         );
 
+        // Create organisation administrator
         User admin = userRepository.saveAndFlush(
                 new User(
                         organisation.getId(),
@@ -116,6 +140,7 @@ class LogbookVisibilityIntegrationTest {
                 )
         );
 
+        // Create internship
         Internship internship = internshipRepository.saveAndFlush(
                 new Internship(
                         organisation.getId(),
@@ -127,6 +152,7 @@ class LogbookVisibilityIntegrationTest {
                 )
         );
 
+        // Create a draft logbook entry
         logbookEntryRepository.saveAndFlush(
                 new LogbookEntry(
                         internship.getId(),
@@ -144,28 +170,93 @@ class LogbookVisibilityIntegrationTest {
         );
     }
 
+    // =========================================================
+    // SESSION-BASED AUTHENTICATION
+    // =========================================================
+
+    private MockHttpSession loginAndGetSession(
+            MockMvc mvc,
+            User user
+    ) throws Exception {
+
+        String loginBody = """
+                {
+                  "email": "%s",
+                  "password": "%s"
+                }
+                """.formatted(
+                user.getEmail(),
+                PASSWORD
+        );
+
+        MvcResult result = mvc.perform(
+                        post(LOGIN_URL)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(loginBody)
+                )
+                .andExpect(status().isOk())
+                .andReturn();
+
+        HttpSession session = result
+                .getRequest()
+                .getSession(false);
+
+        assertNotNull(
+                session,
+                "Successful login must create an authenticated session"
+        );
+
+        assertInstanceOf(
+                MockHttpSession.class,
+                session
+        );
+
+        return (MockHttpSession) session;
+    }
+
+    // =========================================================
+    // LOGBOOK ENDPOINT
+    // =========================================================
+
     private String endpoint(Long internshipId) {
         return "/api/logbook-entries/internship/" + internshipId;
     }
+
+    // =========================================================
+    // TEST 1: INTERN CAN VIEW OWN LOGBOOK
+    // =========================================================
 
     @Test
     void internCanViewOwnLogbook() throws Exception {
 
         Fixture fixture = createFixture("own");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixture.intern()
+        );
+
+        mvc.perform(
                         get(endpoint(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                 )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].internshipId")
-                        .value(fixture.internship().getId()))
-                .andExpect(jsonPath("$[0].status")
-                        .value("DRAFT"));
+                .andExpect(
+                        jsonPath("$[0].internshipId")
+                                .value(fixture.internship().getId())
+                )
+                .andExpect(
+                        jsonPath("$[0].status")
+                                .value("DRAFT")
+                );
     }
+
+    // =========================================================
+    // TEST 2: INTERN CANNOT VIEW ANOTHER LOGBOOK
+    // =========================================================
 
     @Test
     void internCannotViewAnotherInternship() throws Exception {
@@ -173,31 +264,49 @@ class LogbookVisibilityIntegrationTest {
         Fixture fixtureA = createFixture("intern-a");
         Fixture fixtureB = createFixture("intern-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession internSession = loginAndGetSession(
+                mvc,
+                fixtureA.intern()
+        );
+
+        mvc.perform(
                         get(endpoint(fixtureB.internship().getId()))
-                                .with(httpBasic(
-                                        fixtureA.intern().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(internSession)
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 3: ASSIGNED SUPERVISOR CAN VIEW LOGBOOK
+    // =========================================================
 
     @Test
     void assignedSupervisorCanViewLogbook() throws Exception {
 
         Fixture fixture = createFixture("supervisor");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession supervisorSession = loginAndGetSession(
+                mvc,
+                fixture.supervisor()
+        );
+
+        mvc.perform(
                         get(endpoint(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(supervisorSession)
                 )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(
+                        jsonPath("$.length()").value(1)
+                );
     }
+
+    // =========================================================
+    // TEST 4: UNASSIGNED SUPERVISOR CANNOT VIEW LOGBOOK
+    // =========================================================
 
     @Test
     void unassignedSupervisorCannotViewLogbook() throws Exception {
@@ -205,15 +314,23 @@ class LogbookVisibilityIntegrationTest {
         Fixture fixtureA = createFixture("supervisor-a");
         Fixture fixtureB = createFixture("supervisor-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession supervisorSession = loginAndGetSession(
+                mvc,
+                fixtureA.supervisor()
+        );
+
+        mvc.perform(
                         get(endpoint(fixtureB.internship().getId()))
-                                .with(httpBasic(
-                                        fixtureA.supervisor().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(supervisorSession)
                 )
                 .andExpect(status().isForbidden());
     }
+
+    // =========================================================
+    // TEST 5: ADMIN CAN VIEW OWN ORGANISATION LOGBOOK
+    // =========================================================
 
     @Test
     void organisationAdminCanViewOwnOrganisationLogbook()
@@ -221,16 +338,26 @@ class LogbookVisibilityIntegrationTest {
 
         Fixture fixture = createFixture("admin");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession adminSession = loginAndGetSession(
+                mvc,
+                fixture.admin()
+        );
+
+        mvc.perform(
                         get(endpoint(fixture.internship().getId()))
-                                .with(httpBasic(
-                                        fixture.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(adminSession)
                 )
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(
+                        jsonPath("$.length()").value(1)
+                );
     }
+
+    // =========================================================
+    // TEST 6: ADMIN CANNOT VIEW ANOTHER ORGANISATION LOGBOOK
+    // =========================================================
 
     @Test
     void organisationAdminCannotViewOtherOrganisationLogbook()
@@ -239,12 +366,16 @@ class LogbookVisibilityIntegrationTest {
         Fixture fixtureA = createFixture("admin-a");
         Fixture fixtureB = createFixture("admin-b");
 
-        mockMvc().perform(
+        MockMvc mvc = mockMvc();
+
+        MockHttpSession adminSession = loginAndGetSession(
+                mvc,
+                fixtureA.admin()
+        );
+
+        mvc.perform(
                         get(endpoint(fixtureB.internship().getId()))
-                                .with(httpBasic(
-                                        fixtureA.admin().getEmail(),
-                                        PASSWORD
-                                ))
+                                .session(adminSession)
                 )
                 .andExpect(status().isForbidden());
     }

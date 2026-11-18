@@ -10,6 +10,7 @@ import za.co.kgosix.learn.enums.LogbookStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -53,11 +54,35 @@ public interface LogbookEntryRepository
 
     // =========================================================
     // CHECK FOR ENTRIES WITH A SPECIFIC STATUS
-    // Used to block internship completion when approvals are pending.
     // =========================================================
 
     boolean existsByInternshipIdAndStatus(
             Long internshipId,
+            LogbookStatus status
+    );
+
+    // =========================================================
+    // FIND OVERDUE SUPERVISOR APPROVALS
+    // =========================================================
+
+    @Query("""
+            SELECT e
+            FROM LogbookEntry e
+            WHERE e.status = :status
+              AND e.submittedAt IS NOT NULL
+              AND e.submittedAt <= :cutoff
+            ORDER BY e.submittedAt ASC
+            """)
+    List<LogbookEntry> findEntriesAwaitingApprovalSince(
+            @Param("status") LogbookStatus status,
+            @Param("cutoff") OffsetDateTime cutoff
+    );
+
+    // =========================================================
+    // FIND ALL ENTRIES WITH A GIVEN STATUS
+    // =========================================================
+
+    List<LogbookEntry> findByStatus(
             LogbookStatus status
     );
 
