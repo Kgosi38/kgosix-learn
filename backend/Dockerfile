@@ -2,11 +2,17 @@ FROM eclipse-temurin:26-jdk AS build
 
 WORKDIR /app
 
-COPY . .
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends maven \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN chmod +x mvnw
+COPY pom.xml .
 
-RUN ./mvnw clean package -DskipTests
+RUN mvn dependency:go-offline -B
+
+COPY src ./src
+
+RUN mvn clean package -DskipTests -B
 
 FROM eclipse-temurin:26-jre
 
@@ -14,6 +20,6 @@ WORKDIR /app
 
 COPY --from=build /app/target/*.jar app.jar
 
-EXPOSE 8081
+EXPOSE 10000
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
