@@ -1,4 +1,3 @@
-
 package za.co.kgosix.learn.service;
 
 import org.springframework.http.HttpStatus;
@@ -78,7 +77,7 @@ public class UserService {
     }
 
     // =========================================================
-    // CREATE INTERN OR SUPERVISOR FOR OWN ORGANISATION
+    // BLOCK DIRECT ORGANISATION USER CREATION
     // =========================================================
 
     @Transactional
@@ -86,36 +85,12 @@ public class UserService {
             CreateUserRequest request
     ) {
 
-        User actor = getAuthenticatedOrganisationAdmin();
+        getAuthenticatedOrganisationAdmin();
 
-        if (request.role() != UserRole.INTERN &&
-                request.role() != UserRole.SUPERVISOR) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Only INTERN and SUPERVISOR accounts can be created"
-            );
-        }
-
-        Long organisationId = actor.getOrganisationId();
-
-        if (request.organisationId() != null &&
-                !request.organisationId().equals(organisationId)) {
-
-            throw new AccessDeniedException(
-                    "Cannot create users for another organisation"
-            );
-        }
-
-        CreateUserRequest scopedRequest = new CreateUserRequest(
-                organisationId,
-                request.fullName(),
-                request.email(),
-                request.password(),
-                request.role()
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Interns and supervisors must register through a secure invitation"
         );
-
-        return createUser(scopedRequest);
     }
 
     // =========================================================
@@ -187,31 +162,57 @@ public class UserService {
 
         User user = getManagedUser(userId);
 
-        String fullName = request.fullName().trim();
+        if (request.fullName() == null ||
+                request.email() == null) {
 
-        String email = request.email()
-                .trim()
-                .toLowerCase(Locale.ROOT);
-
-        if (fullName.isBlank() || email.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Full name and email are required"
             );
         }
 
-        if (userRepository.existsByEmailIgnoreCaseAndIdNot(
-                email,
-                userId
-        )) {
+        String fullName = request.fullName().trim();
+
+        String requestedEmail = request.email()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        String existingEmail = user.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        if (fullName.isBlank() ||
+                requestedEmail.isBlank()) {
+
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "An account with this email already exists"
+                    HttpStatus.BAD_REQUEST,
+                    "Full name and email are required"
             );
         }
 
+        if (fullName.length() > 150) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Full name cannot exceed 150 characters"
+            );
+        }
+
+        // Administrators cannot change the email address
+        // associated with another user's account.
+
+        if (!existingEmail.equals(requestedEmail)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Organisation administrators cannot change registered email addresses"
+            );
+        }
+
+        // Only the full name can be updated.
+        // Email, password, role and organisation are preserved.
+
         user.setFullName(fullName);
-        user.setEmail(email);
 
         User updatedUser = userRepository.save(user);
 
@@ -279,6 +280,7 @@ public class UserService {
     // =========================================================
 
     private boolean isManageableUser(User user) {
+
         return user.getRole() == UserRole.INTERN ||
                 user.getRole() == UserRole.SUPERVISOR;
     }
@@ -330,6 +332,7 @@ public class UserService {
     ) {
 
         if (request.role() == null) {
+
             throw new IllegalArgumentException(
                     "User role is required"
             );
@@ -338,6 +341,7 @@ public class UserService {
         if (request.role() == UserRole.PLATFORM_ADMIN) {
 
             if (request.organisationId() != null) {
+
                 throw new IllegalArgumentException(
                         "Platform administrators cannot belong to an organisation"
                 );
@@ -346,6 +350,7 @@ public class UserService {
         } else {
 
             if (request.organisationId() == null) {
+
                 throw new IllegalArgumentException(
                         "Organisation is required for this role"
                 );
@@ -354,6 +359,7 @@ public class UserService {
             if (!organisationRepository.existsById(
                     request.organisationId()
             )) {
+
                 throw new IllegalArgumentException(
                         "The selected organisation does not exist"
                 );

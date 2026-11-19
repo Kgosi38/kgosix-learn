@@ -1,7 +1,15 @@
-
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './App.css'
 import './WorkTrailLayout.css'
+
+import AcceptInvitation from './components/registration/AcceptInvitation'
+import BusinessRegistration from './components/registration/BusinessRegistration'
+import BusinessEmailVerification from './components/registration/BusinessEmailVerification'
+import BusinessAccountActivation from './components/registration/BusinessAccountActivation'
+import BusinessEmailResend from './components/registration/BusinessEmailResend'
+import BusinessRegistrationManagement from './components/registration/BusinessRegistrationManagement'
+import TermsAndConditions from './components/legal/TermsAndConditions'
+import PrivacyPolicy from './components/legal/PrivacyPolicy'
 
 import OrganisationManagement from './components/organisations/OrganisationManagement'
 import OrganisationAdminManagement from './components/organisations/OrganisationAdminManagement'
@@ -30,6 +38,7 @@ type DashboardPage =
   | 'overview'
   | 'organisations'
   | 'administrators'
+  | 'business-applications'
   | 'internships'
   | 'settings'
 
@@ -62,6 +71,7 @@ const dashboardPages: {
   { id: 'overview', label: 'Overview', icon: '▦' },
   { id: 'organisations', label: 'Organisations', icon: '▤' },
   { id: 'administrators', label: 'Administrators', icon: '♙' },
+  { id: 'business-applications', label: 'Business applications', icon: '▤' },
   { id: 'internships', label: 'Internships', icon: '◷' },
   { id: 'settings', label: 'Settings', icon: '⚙' },
 ]
@@ -873,6 +883,7 @@ function App() {
       overview: 'Dashboard overview',
       organisations: 'Organisations',
       administrators: 'Administrators',
+      'business-applications': 'Business applications',
       internships: 'Internships',
       settings: 'Settings',
     }
@@ -1012,6 +1023,10 @@ function App() {
 
           {activePage === 'organisations' && (
             <OrganisationManagement />
+          )}
+
+          {activePage === 'business-applications' && (
+            <BusinessRegistrationManagement />
           )}
 
           {activePage === 'administrators' && (
@@ -1498,6 +1513,16 @@ function App() {
               Contact your organisation administrator
               to request access.
             </p>
+            <p style={{ marginTop: 16 }}>
+              <a href="/register-business" className="wt-registration-link">
+                Register your organisation
+              </a>
+            </p>
+            <p style={{ marginTop: 12, fontSize: 13 }}>
+              <a href="/terms" className="wt-registration-link">Terms and Conditions</a>
+              {' · '}
+              <a href="/privacy" className="wt-registration-link">Privacy Policy</a>
+            </p>
           </div>
         </div>
       </div>
@@ -1505,4 +1530,54 @@ function App() {
   )
 }
 
-export default App
+// Capture email tokens once, before React renders (including StrictMode).
+// Keep tokens in memory only and remove them from the visible URL.
+const publicPath = window.location.pathname.replace(/\/+$/, '') || '/'
+const isInvitationPage =
+  publicPath === '/accept-invitation'
+
+const invitationToken = isInvitationPage
+  ? new URLSearchParams(window.location.search).get('token') ?? ''
+  : ''
+
+if (isInvitationPage && window.location.search) {
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname,
+  )
+}
+
+const isBusinessTokenPage =
+  publicPath === '/verify-business-email' ||
+  publicPath === '/activate-business-account'
+const businessToken = isBusinessTokenPage
+  ? new URLSearchParams(window.location.search).get('token') ?? ''
+  : ''
+
+if (isBusinessTokenPage && window.location.search) {
+  window.history.replaceState(window.history.state, '', window.location.pathname)
+}
+
+function WorkTrailApp() {
+  switch (publicPath) {
+    case '/accept-invitation':
+      return <AcceptInvitation token={invitationToken} />
+    case '/register-business':
+      return <BusinessRegistration />
+    case '/verify-business-email':
+      return <BusinessEmailVerification token={businessToken} />
+    case '/activate-business-account':
+      return <BusinessAccountActivation token={businessToken} />
+    case '/resend-business-email':
+      return <BusinessEmailResend />
+    case '/terms':
+      return <TermsAndConditions />
+    case '/privacy':
+      return <PrivacyPolicy />
+    default:
+      return <App />
+  }
+}
+
+export default WorkTrailApp

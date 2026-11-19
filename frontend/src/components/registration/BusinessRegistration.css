@@ -1,0 +1,538 @@
+.wt-registration-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f5f8f6;
+  color: #172b22;
+  font-family: inherit;
+}
+
+.wt-registration-page *,
+.wt-registration-page *::before,
+.wt-registration-page *::after,
+.wt-registration-management * {
+  box-sizing: border-box;
+}
+
+.wt-registration-header {
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px max(24px, calc((100% - 1150px) / 2));
+  background: #ffffff;
+  border-bottom: 1px solid #e2e9e4;
+}
+
+.wt-registration-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #173c2b;
+  text-decoration: none;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.wt-registration-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #ffffff;
+  background: #176644;
+  border-radius: 12px;
+}
+
+.wt-registration-brand-icon svg {
+  width: 23px;
+  height: 23px;
+}
+
+.wt-registration-container {
+  width: min(920px, calc(100% - 32px));
+  margin: 40px auto;
+}
+
+.wt-registration-container.narrow {
+  max-width: 520px;
+  margin-top: 64px;
+}
+
+.wt-registration-intro {
+  margin-bottom: 28px;
+}
+
+.wt-registration-eyebrow {
+  color: #176644;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.wt-registration-intro h1 {
+  margin: 12px 0;
+  font-size: clamp(27px, 4vw, 38px);
+  line-height: 1.2;
+  color: #173c2b;
+  letter-spacing: -1px;
+}
+
+.wt-registration-intro p {
+  color: #637469;
+  line-height: 1.7;
+  font-size: 15px;
+}
+
+.wt-registration-card {
+  padding: 32px;
+  background: #ffffff;
+  border: 1px solid #dfe8e1;
+  border-radius: 18px;
+  box-shadow: 0 8px 32px rgba(20, 70, 45, 0.05);
+}
+
+.wt-registration-section + .wt-registration-section {
+  margin-top: 28px;
+  padding-top: 26px;
+  border-top: 1px solid #e6ece7;
+}
+
+.wt-registration-section h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  color: #173c2b;
+}
+
+.wt-registration-description {
+  margin: 0 0 20px;
+  color: #637469;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wt-registration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.wt-registration-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wt-registration-field.full {
+  grid-column: 1 / -1;
+}
+
+.wt-registration-field label {
+  font-size: 14px;
+  font-weight: 650;
+  color: #294237;
+}
+
+.wt-registration-field input,
+.wt-registration-field select,
+.wt-registration-field textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 14px;
+  border: 1px solid #d7e1d9;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #172b22;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.wt-registration-field input:focus,
+.wt-registration-field select:focus,
+.wt-registration-field textarea:focus {
+  outline: none;
+  border-color: #258658;
+  box-shadow: 0 0 0 3px rgba(37, 134, 88, 0.12);
+}
+
+.wt-registration-field input::placeholder {
+  color: #829087;
+}
+
+.wt-registration-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.wt-registration-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 16px 0;
+  line-height: 1.65;
+  font-size: 14px;
+  color: #42594b;
+  cursor: pointer;
+}
+
+.wt-registration-check input {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  flex-shrink: 0;
+  accent-color: #176644;
+}
+
+.wt-registration-link {
+  color: #176644;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wt-registration-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 12px 20px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #176644;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 150ms;
+}
+
+.wt-registration-button:hover:not(:disabled) {
+  background: #114d33;
+}
+
+.wt-registration-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.wt-registration-button.secondary {
+  background: #ffffff;
+  color: #176644;
+  border-color: #d4e1d7;
+}
+
+.wt-registration-button.secondary:hover:not(:disabled) {
+  background: #edf5ef;
+}
+
+.wt-registration-button.danger {
+  background: #fff1f2;
+  color: #b42318;
+  border-color: #fecdd3;
+}
+
+.wt-registration-button.danger:hover:not(:disabled) {
+  background: #ffe4e6;
+}
+
+.wt-registration-button.full {
+  width: 100%;
+}
+
+.wt-registration-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+
+.wt-registration-message {
+  padding: 14px 16px;
+  margin: 18px 0;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wt-registration-message.error {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #b42318;
+}
+
+.wt-registration-message.success {
+  background: #edf9f0;
+  border: 1px solid #c5e8ce;
+  color: #176644;
+}
+
+.wt-registration-message.info {
+  background: #f1f6f3;
+  border: 1px solid #dce8df;
+  color: #42594b;
+}
+
+.wt-registration-footer {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #637469;
+}
+
+.wt-registration-footer a {
+  margin: 0 8px;
+}
+
+.wt-registration-centred {
+  text-align: center;
+}
+
+.wt-registration-result-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  color: #176644;
+  background: #e7f4eb;
+}
+
+.wt-registration-result-icon svg {
+  width: 32px;
+  height: 32px;
+}
+
+.wt-registration-management {
+  display: grid;
+  gap: 20px;
+}
+
+.wt-registration-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.wt-registration-list {
+  display: grid;
+  gap: 16px;
+}
+
+.wt-application-card {
+  background: #ffffff;
+  border: 1px solid #dfe8e1;
+  padding: 24px;
+  border-radius: 14px;
+}
+
+.wt-application-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.wt-application-heading h3 {
+  margin: 0 0 8px;
+  color: #173c2b;
+  font-size: 18px;
+}
+
+.wt-application-badge {
+  display: inline-flex;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #edf1ee;
+  color: #42594b;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.wt-application-badge.pending_approval {
+  background: #fff4d9;
+  color: #92600a;
+}
+
+.wt-application-badge.approved,
+.wt-application-badge.activated {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.wt-application-badge.rejected {
+  background: #ffe4e6;
+  color: #b42318;
+}
+
+.wt-application-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin: 22px 0;
+}
+
+.wt-application-details div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.wt-application-details span {
+  color: #637469;
+  font-size: 12px;
+}
+
+.wt-application-details strong {
+  font-size: 14px;
+  color: #294237;
+}
+
+.wt-legal-content {
+  line-height: 1.85;
+  color: #42594b;
+  overflow-wrap: anywhere;
+}
+
+.wt-legal-content h2 {
+  margin: 28px 0 10px;
+  color: #173c2b;
+  font-size: 20px;
+}
+
+.wt-legal-content p,
+.wt-legal-content li {
+  font-size: 15px;
+}
+
+.wt-legal-content ul {
+  padding-left: 22px;
+}
+
+@media (max-width: 680px) {
+  .wt-registration-header {
+    padding: 14px 16px;
+  }
+
+  .wt-registration-brand {
+    font-size: 21px;
+  }
+
+  .wt-registration-container {
+    margin: 24px auto;
+  }
+
+  .wt-registration-container.narrow {
+    margin-top: 32px;
+  }
+
+  .wt-registration-card {
+    padding: 22px 18px;
+    border-radius: 13px;
+  }
+
+  .wt-registration-grid,
+  .wt-application-details {
+    grid-template-columns: 1fr;
+  }
+
+  .wt-registration-actions {
+    flex-direction: column;
+  }
+
+  .wt-registration-actions .wt-registration-button {
+    width: 100%;
+  }
+
+  .wt-application-card {
+    padding: 18px;
+  }
+
+  .wt-registration-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  /* Modern WorkTrail dropdowns */
+
+  .wt-registration-field select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+
+    display: block;
+    width: 100%;
+    height: 52px;
+    min-height: 52px;
+
+    padding: 0 44px 0 16px;
+
+    border: 1.5px solid #d7e1d9;
+    border-radius: 12px;
+
+    background-color: #ffffff;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23176644' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    background-repeat: no-repeat;
+    background-position: right 16px center;
+    background-size: 18px;
+
+    color: #172b22;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+
+    cursor: pointer;
+
+    transition:
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      background-color 180ms ease;
+  }
+
+  .wt-registration-field select:invalid {
+    color: #829087;
+  }
+
+  .wt-registration-field select:hover:not(:disabled) {
+    border-color: #79ad91;
+    background-color: #fcfefc;
+  }
+
+  .wt-registration-field select:focus {
+    outline: none;
+    border-color: #176644;
+    box-shadow: 0 0 0 4px rgba(23, 102, 68, 0.10);
+  }
+
+  .wt-registration-field select option {
+    background-color: #ffffff;
+    color: #172b22;
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  .wt-registration-field select:disabled {
+    background-color: #f1f5f2;
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+
+  @media (max-width: 680px) {
+    .wt-registration-field select {
+      font-size: 16px;
+      height: 52px;
+    }
+  }
+}

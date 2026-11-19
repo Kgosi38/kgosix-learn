@@ -1,0 +1,9 @@
+target/
+*.log
+.env
+.env.*
+.idea/
+.git/
+*.backup
+*.zip
+.DS_Store
