@@ -1,4 +1,3 @@
-
 package za.co.kgosix.learn.controller;
 
 import org.junit.jupiter.api.Test;
@@ -418,7 +417,7 @@ class OrganisationUserControllerIntegrationTest {
     }
 
     // =========================================================
-    // TEST 12: ADMIN CAN REGISTER INTERN
+    // TEST 12: DIRECT INTERN REGISTRATION IS FORBIDDEN
     // =========================================================
 
     @Test
@@ -426,7 +425,7 @@ class OrganisationUserControllerIntegrationTest {
             username = "register-intern-admin@example.test",
             roles = "ADMIN"
     )
-    void organisationAdminCanRegisterIntern()
+    void organisationAdminCannotDirectlyRegisterIntern()
             throws Exception {
 
         Organisation organisation = createOrganisation(
@@ -452,38 +451,15 @@ class OrganisationUserControllerIntegrationTest {
                                         "INTERN"
                                 ))
                 )
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.fullName")
-                        .value("New Intern"))
-                .andExpect(jsonPath("$.role")
-                        .value("INTERN"))
-                .andExpect(jsonPath("$.email").doesNotExist())
-                .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
-                .andExpect(jsonPath("$.organisationId").doesNotExist());
+                .andExpect(status().isForbidden());
 
-        User created = userRepository
-                .findByEmailIgnoreCase(
-                        "new-intern-registration@example.test"
-                )
-                .orElseThrow();
-
-        assertEquals(
-                organisation.getId(),
-                created.getOrganisationId()
-        );
-
-        assertEquals(UserRole.INTERN, created.getRole());
-        assertTrue(created.isEnabled());
-        assertNotEquals(
-                "StrongTestPassword123!",
-                created.getPasswordHash()
-        );
+        assertTrue(userRepository.findByEmailIgnoreCase(
+                "new-intern-registration@example.test"
+        ).isEmpty());
     }
 
     // =========================================================
-    // TEST 13: ADMIN CAN REGISTER SUPERVISOR
+    // TEST 13: DIRECT SUPERVISOR REGISTRATION IS FORBIDDEN
     // =========================================================
 
     @Test
@@ -491,7 +467,7 @@ class OrganisationUserControllerIntegrationTest {
             username = "register-supervisor-admin@example.test",
             roles = "ADMIN"
     )
-    void organisationAdminCanRegisterSupervisor()
+    void organisationAdminCannotDirectlyRegisterSupervisor()
             throws Exception {
 
         Organisation organisation = createOrganisation(
@@ -517,24 +493,11 @@ class OrganisationUserControllerIntegrationTest {
                                         "SUPERVISOR"
                                 ))
                 )
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.fullName")
-                        .value("New Supervisor"))
-                .andExpect(jsonPath("$.role")
-                        .value("SUPERVISOR"));
+                .andExpect(status().isForbidden());
 
-        User created = userRepository
-                .findByEmailIgnoreCase(
-                        "new-supervisor-registration@example.test"
-                )
-                .orElseThrow();
-
-        assertEquals(
-                organisation.getId(),
-                created.getOrganisationId()
-        );
-
-        assertEquals(UserRole.SUPERVISOR, created.getRole());
+        assertTrue(userRepository.findByEmailIgnoreCase(
+                "new-supervisor-registration@example.test"
+        ).isEmpty());
     }
 
     // =========================================================
@@ -572,7 +535,7 @@ class OrganisationUserControllerIntegrationTest {
                                         "PLATFORM_ADMIN"
                                 ))
                 )
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
 
         assertTrue(
                 userRepository.findByEmailIgnoreCase(
@@ -616,7 +579,7 @@ class OrganisationUserControllerIntegrationTest {
                                         "ADMIN"
                                 ))
                 )
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
 
         assertTrue(
                 userRepository.findByEmailIgnoreCase(
@@ -791,7 +754,7 @@ class OrganisationUserControllerIntegrationTest {
     }
 
     // =========================================================
-    // TEST 22: DUPLICATE EMAIL IS REJECTED
+    // TEST 22: DIRECT REGISTRATION WITH EXISTING EMAIL IS FORBIDDEN
     // =========================================================
 
     @Test
@@ -799,7 +762,7 @@ class OrganisationUserControllerIntegrationTest {
             username = "duplicate-registration-admin@example.test",
             roles = "ADMIN"
     )
-    void duplicateEmailRegistrationIsRejected()
+    void directRegistrationWithExistingEmailIsForbidden()
             throws Exception {
 
         Organisation organisation = createOrganisation(
@@ -832,7 +795,7 @@ class OrganisationUserControllerIntegrationTest {
                                         "INTERN"
                                 ))
                 )
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
     }
 
     // =========================================================

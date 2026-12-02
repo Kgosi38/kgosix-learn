@@ -1,13 +1,14 @@
-
 package za.co.kgosix.learn.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import za.co.kgosix.learn.entity.PasswordResetToken;
@@ -26,33 +27,45 @@ import java.util.Locale;
 @Service
 public class PasswordResetService {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(
+                    PasswordResetService.class
+            );
+
     private static final int TOKEN_BYTES = 32;
     private static final int EXPIRY_MINUTES = 15;
 
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JavaMailSender mailSender;
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final BrevoEmailService brevoEmailService;
+
+    private final SecureRandom secureRandom =
+            new SecureRandom();
 
     private final String frontendUrl;
-    private final String mailFrom;
 
     public PasswordResetService(
             UserRepository userRepository,
             PasswordResetTokenRepository tokenRepository,
             PasswordEncoder passwordEncoder,
-            JavaMailSender mailSender,
-            @Value("${worktrail.frontend-url}") String frontendUrl,
-            @Value("${worktrail.mail-from}") String mailFrom
+            BrevoEmailService brevoEmailService,
+
+            @Value("${worktrail.frontend-url}")
+            String frontendUrl
     ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
-        this.mailSender = mailSender;
-        this.frontendUrl = frontendUrl;
-        this.mailFrom = mailFrom;
+        this.brevoEmailService = brevoEmailService;
+
+        this.frontendUrl =
+                frontendUrl.replaceAll("/+$", "");
     }
+
+    // =========================================================
+    // REQUEST PASSWORD RESET
+    // =========================================================
 
     @Transactional
     public void requestPasswordReset(String email) {
@@ -99,34 +112,57 @@ public class PasswordResetService {
         tokenRepository.saveAndFlush(resetToken);
 
         String resetLink =
-                frontendUrl.replaceAll("/+$", "")
+                frontendUrl
                         + "/reset-password?token="
                         + rawToken;
 
-        SimpleMailMessage message =
-                new SimpleMailMessage();
+        String recipient = user.getEmail();
 
-        message.setFrom(mailFrom);
-        message.setTo(user.getEmail());
-        message.setSubject(
-                "WorkTrail - Reset your password"
-        );
-
-        message.setText(
+        String message =
                 "Hello " + user.getFullName() + ",\n\n"
                         + "We received a request to reset your "
                         + "WorkTrail password.\n\n"
-                        + "Use the following link:\n"
+                        + "Use the following secure link:\n"
                         + resetLink + "\n\n"
                         + "This link expires in 15 minutes "
                         + "and can only be used once.\n\n"
                         + "If you did not request this, "
                         + "you can ignore this email.\n\n"
-                        + "WorkTrail Team"
-        );
+                        + "Kind regards,\n"
+                        + "WorkTrail Team";
 
-        mailSender.send(message);
+        // Send only after the reset token is committed.
+        TransactionSynchronizationManager
+                .registerSynchronization(
+                        new TransactionSynchronization() {
+
+                            @Override
+                            public void afterCommit() {
+
+                                boolean accepted =
+                                        brevoEmailService.sendEmail(
+                                                recipient,
+                                                "WorkTrail | Reset your password",
+                                                message
+                                        );
+
+                                if (accepted) {
+                                    logger.info(
+                                            "Password reset email accepted by Brevo"
+                                    );
+                                } else {
+                                    logger.error(
+                                            "Password reset email delivery failed"
+                                    );
+                                }
+                            }
+                        }
+                );
     }
+
+    // =========================================================
+    // RESET PASSWORD
+    // =========================================================
 
     @Transactional
     public void resetPassword(
@@ -136,12 +172,14 @@ public class PasswordResetService {
 
         if (rawToken == null
                 || !rawToken.matches("[0-9a-fA-F]{64}")) {
+
             throw invalidToken();
         }
 
         if (newPassword == null
                 || newPassword.length() < 12
                 || newPassword.length() > 128) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Password must contain between "
@@ -183,8 +221,14 @@ public class PasswordResetService {
         tokenRepository.deleteByUserId(user.getId());
     }
 
+    // =========================================================
+    // SECURE TOKEN HASHING
+    // =========================================================
+
     private String hashToken(String token) {
+
         try {
+
             MessageDigest digest =
                     MessageDigest.getInstance("SHA-256");
 
@@ -195,6 +239,7 @@ public class PasswordResetService {
             return HexFormat.of().formatHex(hash);
 
         } catch (NoSuchAlgorithmException ex) {
+
             throw new IllegalStateException(
                     "SHA-256 is unavailable",
                     ex
@@ -203,6 +248,7 @@ public class PasswordResetService {
     }
 
     private ResponseStatusException invalidToken() {
+
         return new ResponseStatusException(
                 HttpStatus.BAD_REQUEST,
                 "Invalid or expired password reset link"

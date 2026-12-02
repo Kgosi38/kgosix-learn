@@ -1,28 +1,23 @@
-
 package za.co.kgosix.learn.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
 public class EmailNotificationService {
 
     private static final Logger logger =
-            LoggerFactory.getLogger(EmailNotificationService.class);
+            LoggerFactory.getLogger(
+                    EmailNotificationService.class
+            );
 
-    private final JavaMailSender mailSender;
-    private final String fromAddress;
+    private final BrevoEmailService brevoEmailService;
 
     public EmailNotificationService(
-            JavaMailSender mailSender,
-            @Value("${worktrail.mail-from}") String fromAddress
+            BrevoEmailService brevoEmailService
     ) {
-        this.mailSender = mailSender;
-        this.fromAddress = fromAddress;
+        this.brevoEmailService = brevoEmailService;
     }
 
     public void sendNotificationEmail(
@@ -30,41 +25,50 @@ public class EmailNotificationService {
             String title,
             String message
     ) {
-        if (recipientEmail == null || recipientEmail.isBlank()) {
-            logger.warn("Email notification skipped: no recipient address");
+
+        if (recipientEmail == null
+                || recipientEmail.isBlank()) {
+
+            logger.warn(
+                    "Email notification skipped: no recipient address"
+            );
+
             return;
         }
 
         if (title == null || title.isBlank()
                 || message == null || message.isBlank()) {
-            logger.warn("Email notification skipped: missing content");
+
+            logger.warn(
+                    "Email notification skipped: missing content"
+            );
+
             return;
         }
 
-        try {
-            SimpleMailMessage email = new SimpleMailMessage();
+        String emailContent =
+                message
+                        + "\n\n"
+                        + "Log in to WorkTrail to view your notifications."
+                        + "\n\n"
+                        + "WorkTrail Team";
 
-            email.setFrom(fromAddress);
-            email.setTo(recipientEmail);
-            email.setSubject("WorkTrail | " + title);
-            email.setText(
-                    message
-                            + "\n\n"
-                            + "Log in to WorkTrail to view your notifications."
-                            + "\n\n"
-                            + "WorkTrail Team"
-            );
+        boolean accepted = brevoEmailService.sendEmail(
+                recipientEmail,
+                "WorkTrail | " + title,
+                emailContent
+        );
 
-            mailSender.send(email);
+        if (accepted) {
 
             logger.info(
-                    "WorkTrail notification email sent successfully"
+                    "WorkTrail notification email accepted by Brevo"
             );
 
-        } catch (Exception exception) {
+        } else {
+
             logger.error(
-                    "Failed to send WorkTrail notification email",
-                    exception
+                    "WorkTrail notification email delivery failed"
             );
         }
     }

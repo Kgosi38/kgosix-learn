@@ -2,10 +2,7 @@ package za.co.kgosix.learn.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 import za.co.kgosix.learn.enums.UserRole;
@@ -18,23 +15,16 @@ public class UserInvitationEmailService {
                     UserInvitationEmailService.class
             );
 
-    private final JavaMailSender mailSender;
-    private final String fromAddress;
+    private final BrevoEmailService brevoEmailService;
     private final String frontendUrl;
 
     public UserInvitationEmailService(
-
-            JavaMailSender mailSender,
-
-            @Value("${worktrail.mail-from}")
-            String fromAddress,
+            BrevoEmailService brevoEmailService,
 
             @Value("${worktrail.frontend-url}")
             String frontendUrl
-
     ) {
-        this.mailSender = mailSender;
-        this.fromAddress = fromAddress;
+        this.brevoEmailService = brevoEmailService;
         this.frontendUrl =
                 frontendUrl.replaceAll("/+$", "");
     }
@@ -112,32 +102,19 @@ public class UserInvitationEmailService {
                 invitationLink
         );
 
-        try {
+        boolean accepted = brevoEmailService.sendEmail(
+                recipient,
+                "WorkTrail | You've been invited to join WorkTrail",
+                message
+        );
 
-            SimpleMailMessage email =
-                    new SimpleMailMessage();
-
-            email.setFrom(fromAddress);
-
-            email.setTo(recipient);
-
-            email.setSubject(
-                    "WorkTrail | You've been invited to join WorkTrail"
-            );
-
-            email.setText(message);
-
-            mailSender.send(email);
-
+        if (accepted) {
             logger.info(
-                    "User invitation email submitted successfully"
+                    "User invitation email accepted by Brevo"
             );
-
-        } catch (Exception exception) {
-
+        } else {
             logger.error(
-                    "User invitation email delivery failed. Type: {}",
-                    exception.getClass().getSimpleName()
+                    "User invitation email delivery failed"
             );
         }
     }

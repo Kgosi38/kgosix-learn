@@ -2,10 +2,7 @@ package za.co.kgosix.learn.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -16,24 +13,16 @@ public class BusinessRegistrationEmailService {
                     BusinessRegistrationEmailService.class
             );
 
-    private final JavaMailSender mailSender;
-    private final String fromAddress;
+    private final BrevoEmailService brevoEmailService;
     private final String frontendUrl;
 
     public BusinessRegistrationEmailService(
-
-            JavaMailSender mailSender,
-
-            @Value("${worktrail.mail-from}")
-            String fromAddress,
+            BrevoEmailService brevoEmailService,
 
             @Value("${worktrail.frontend-url}")
             String frontendUrl
     ) {
-
-        this.mailSender = mailSender;
-        this.fromAddress = fromAddress;
-
+        this.brevoEmailService = brevoEmailService;
         this.frontendUrl =
                 frontendUrl.replaceAll("/+$", "");
     }
@@ -94,11 +83,8 @@ public class BusinessRegistrationEmailService {
                 """.formatted(verificationLink);
 
         sendEmail(
-
                 email,
-
                 "Verify your WorkTrail email address",
-
                 message
         );
     }
@@ -164,11 +150,8 @@ public class BusinessRegistrationEmailService {
                 """.formatted(activationLink);
 
         sendEmail(
-
                 email,
-
                 "Activate your WorkTrail account",
-
                 message
         );
     }
@@ -201,17 +184,14 @@ public class BusinessRegistrationEmailService {
                 """;
 
         sendEmail(
-
                 email,
-
                 "WorkTrail registration update",
-
                 message
         );
     }
 
     // =========================================================
-    // SECURE EMAIL DELIVERY
+    // BREVO EMAIL DELIVERY
     // =========================================================
 
     private void sendEmail(
@@ -220,33 +200,19 @@ public class BusinessRegistrationEmailService {
             String message
     ) {
 
-        try {
+        boolean accepted = brevoEmailService.sendEmail(
+                recipient,
+                "WorkTrail | " + subject,
+                message
+        );
 
-            SimpleMailMessage email =
-                    new SimpleMailMessage();
-
-            email.setFrom(fromAddress);
-
-            email.setTo(recipient);
-
-            email.setSubject("WorkTrail | " + subject);
-
-            email.setText(message);
-
-            mailSender.send(email);
-
+        if (accepted) {
             logger.info(
-                    "Business registration email sent successfully"
+                    "Business registration email accepted by Brevo"
             );
-
-        } catch (Exception exception) {
-
-            // Never log verification tokens, activation tokens
-            // or sensitive email contents.
-
+        } else {
             logger.error(
-                    "Business registration email delivery failed. Type: {}",
-                    exception.getClass().getSimpleName()
+                    "Business registration email delivery failed"
             );
         }
     }
