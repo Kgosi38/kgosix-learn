@@ -22,6 +22,8 @@ public interface BusinessRegistrationRepository
 
     Optional<BusinessRegistration> findByEmailIgnoreCase(String email);
 
+    long countByStatus(BusinessRegistrationStatus status);
+
     List<BusinessRegistration> findAllByOrderByCreatedAtDesc();
 
     List<BusinessRegistration> findByStatusOrderByCreatedAtDesc(

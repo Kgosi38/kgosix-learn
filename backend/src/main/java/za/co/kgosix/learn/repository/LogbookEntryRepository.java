@@ -1,7 +1,10 @@
 
 package za.co.kgosix.learn.repository;
 
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,12 +20,21 @@ import java.util.Optional;
 public interface LogbookEntryRepository
         extends JpaRepository<LogbookEntry, Long> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM LogbookEntry e WHERE e.id = :entryId")
+    Optional<LogbookEntry> findByIdForUpdate(@Param("entryId") Long entryId);
+
     // =========================================================
     // FIND ALL ENTRIES FOR AN INTERNSHIP
     // =========================================================
 
     List<LogbookEntry> findByInternshipIdOrderByEntryDateDesc(
             Long internshipId
+    );
+
+    List<LogbookEntry> findByInternshipIdInAndStatusOrderByEntryDateDesc(
+            List<Long> internshipIds,
+            LogbookStatus status
     );
 
     // =========================================================

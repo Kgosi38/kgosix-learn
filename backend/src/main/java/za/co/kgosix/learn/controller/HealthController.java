@@ -13,7 +13,7 @@ public class HealthController {
     public Map<String, String> checkHealth() {
 
         return Map.of(
-                "application", "Kgosix Learn",
+                "application", "WorkTrail",
                 "status", "UP",
                 "message", "Backend is running successfully"
         );

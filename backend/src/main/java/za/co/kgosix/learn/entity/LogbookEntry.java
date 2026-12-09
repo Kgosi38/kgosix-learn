@@ -162,7 +162,8 @@ public class LogbookEntry {
     ) {
 
         if (status != LogbookStatus.DRAFT
-                && status != LogbookStatus.REJECTED) {
+                && status != LogbookStatus.REJECTED
+                && status != LogbookStatus.HR_REJECTED) {
 
             throw new IllegalStateException(
                     "Only draft or rejected entries can be edited"
@@ -199,6 +200,21 @@ public class LogbookEntry {
 
         this.status = LogbookStatus.APPROVED;
         this.supervisorFeedback = null;
+        this.reviewedAt = OffsetDateTime.now();
+    }
+
+    public void rejectHrReview(String feedback) {
+        if (status != LogbookStatus.APPROVED) {
+            throw new IllegalStateException(
+                    "Only supervisor-approved entries can be rejected by HR"
+            );
+        }
+        if (feedback == null || feedback.isBlank()) {
+            throw new IllegalArgumentException(
+                    "HR feedback is required when rejecting verification"
+            );
+        }
+        this.status = LogbookStatus.HR_REJECTED;
         this.reviewedAt = OffsetDateTime.now();
     }
 

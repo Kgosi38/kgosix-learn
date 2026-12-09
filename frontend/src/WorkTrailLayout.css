@@ -433,6 +433,11 @@
   color: #aa3535;
 }
 
+.wt-status-hr_rejected {
+  background: #fff1db;
+  color: #925a12;
+}
+
 .wt-status-draft {
   background: #eef1ef;
   color: #687b6e;

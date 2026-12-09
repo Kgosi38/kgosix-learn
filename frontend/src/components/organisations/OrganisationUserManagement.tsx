@@ -258,6 +258,11 @@ const styles = `
   color: #27563e;
 }
 
+.wt-user-role.HR {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
 .wt-user-role.SUPERVISOR {
   background: #eaf0fa;
   color: #31558b;
@@ -516,6 +521,10 @@ export default function OrganisationUserManagement({
     (user) => user.role === 'SUPERVISOR',
   ).length
 
+  const hrCount = users.filter(
+    (user) => user.role === 'HR',
+  ).length
+
   const activeCount = users.filter(
     (user) => user.enabled,
   ).length
@@ -673,9 +682,8 @@ export default function OrganisationUserManagement({
           <h2>Manage organisation users</h2>
 
           <p>
-            Invite, view and manage interns
-            and supervisors within your
-            organisation.
+            Invite and manage interns, supervisors
+            and HR reviewers within your organisation.
           </p>
         </div>
 
@@ -684,6 +692,7 @@ export default function OrganisationUserManagement({
             ['Total users', users.length],
             ['Interns', internCount],
             ['Supervisors', supervisorCount],
+            ['HR reviewers', hrCount],
             ['Active', activeCount],
             ['Inactive', inactiveCount],
           ] as const).map(([label, count]) => (
@@ -763,6 +772,10 @@ export default function OrganisationUserManagement({
                 {
                   value: 'SUPERVISOR',
                   label: 'Supervisors',
+                },
+                {
+                  value: 'HR',
+                  label: 'HR reviewers',
                 },
               ]}
             />
@@ -884,9 +897,7 @@ export default function OrganisationUserManagement({
                           `wt-user-role ${user.role}`
                         }
                       >
-                        {user.role === 'INTERN'
-                          ? 'Intern'
-                          : 'Supervisor'}
+                        {user.role === 'INTERN' ? 'Intern' : user.role === 'HR' ? 'HR reviewer' : 'Supervisor'}
                       </span>
                     </td>
 

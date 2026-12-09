@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import za.co.kgosix.learn.service.MonthlyReportService;
+import za.co.kgosix.learn.service.MonthlyReportFormat;
 
 @RestController
 @RequestMapping("/api/reports")
@@ -25,27 +26,36 @@ public class MonthlyReportController {
         this.monthlyReportService = monthlyReportService;
     }
 
-    @GetMapping(
-            value = "/internships/{internshipId}/monthly",
-            produces = MediaType.APPLICATION_PDF_VALUE
-    )
+    @GetMapping("/internships/{internshipId}/monthly")
     public ResponseEntity<byte[]> downloadMonthlyReport(
             @PathVariable Long internshipId,
             @RequestParam int year,
-            @RequestParam int month
+            @RequestParam int month,
+            @RequestParam(defaultValue = "pdf") String format
     ) {
+        MonthlyReportFormat reportFormat;
+        try {
+            reportFormat = MonthlyReportFormat.from(format);
+        } catch (IllegalArgumentException exception) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Unsupported report format. Choose pdf, docx, xlsx or csv."
+            );
+        }
 
-        byte[] pdf = monthlyReportService.generateMonthlyReport(
+        byte[] report = monthlyReportService.generateMonthlyReport(
                 internshipId,
                 year,
-                month
+                month,
+                reportFormat
         );
 
         String filename = String.format(
-                "WorkTrail-Monthly-Report-%d-%04d-%02d.pdf",
+                "WorkTrail-Monthly-Report-%d-%04d-%02d.%s",
                 internshipId,
                 year,
-                month
+                month,
+                reportFormat.extension()
         );
 
         ContentDisposition disposition = ContentDisposition
@@ -54,7 +64,7 @@ public class MonthlyReportController {
                 .build();
 
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
+                .contentType(reportFormat.mediaType())
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         disposition.toString()
@@ -63,7 +73,7 @@ public class MonthlyReportController {
                         HttpHeaders.CACHE_CONTROL,
                         "no-store"
                 )
-                .contentLength(pdf.length)
-                .body(pdf);
+                .contentLength(report.length)
+                .body(report);
     }
 }

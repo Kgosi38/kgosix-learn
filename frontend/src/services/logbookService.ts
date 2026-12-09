@@ -6,6 +6,7 @@ export type LogbookStatus =
   | 'SUBMITTED'
   | 'APPROVED'
   | 'REJECTED'
+  | 'HR_REJECTED'
 
 export type LogbookEntry = {
   id: number

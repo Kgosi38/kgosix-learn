@@ -16,13 +16,17 @@ import OrganisationAdminManagement from './components/organisations/Organisation
 import OrganisationUserManagement from './components/organisations/OrganisationUserManagement'
 import InternshipProgressDashboard from './components/internships/InternshipProgressDashboard'
 import InternshipManagement from './components/internships/InternshipManagement'
+import PlatformInternshipManagement from './components/internships/PlatformInternshipManagement'
 import InternDigitalLogbook from './components/logbook/InternDigitalLogbook'
 import SupervisorApprovalDashboard from './components/supervisors/SupervisorApprovalDashboard'
+import HrVerificationDashboard from './components/hr/HrVerificationDashboard'
+import StipendManagement from './components/stipends/StipendManagement'
 import NotificationBell from './components/notifications/NotificationBell'
 
 type UserRole =
   | 'PLATFORM_ADMIN'
   | 'ADMIN'
+  | 'HR'
   | 'SUPERVISOR'
   | 'INTERN'
 
@@ -50,6 +54,7 @@ type OrganisationPage =
   | 'users'
   | 'register'
   | 'settings'
+  | 'stipends'
 
 type CsrfToken = {
   headerName: string
@@ -61,6 +66,14 @@ type AssignableUser = {
   id: number
   fullName: string
   role: UserRole
+}
+
+type PlatformDashboardStats = {
+  organisationCount: number
+  userCount: number
+  internshipCount: number
+  activeInternshipCount: number
+  pendingBusinessApplicationCount: number
 }
 
 const dashboardPages: {
@@ -95,6 +108,7 @@ const organisationPages: {
   { id: 'management', label: 'Manage internships', icon: '▤' },
   { id: 'users', label: 'Manage users', icon: '♙' },
   { id: 'register', label: 'Register internship', icon: '◷' },
+  { id: 'stipends', label: 'Stipends', icon: 'R' },
   { id: 'settings', label: 'Account settings', icon: '⚙' },
 ]
 
@@ -163,7 +177,7 @@ function RegisterInternship({
       } catch {
         if (!controller.signal.aborted) {
           setLoadError(
-            'Unable to load interns and supervisors. Please refresh and try again.',
+            'Unable to load eligible interns and supervisors. Please refresh and try again.',
           )
         }
       } finally {
@@ -526,6 +540,13 @@ function App() {
   const [userRefreshKey, setUserRefreshKey] =
     useState(0)
 
+  const [platformStats, setPlatformStats] =
+    useState<PlatformDashboardStats | null>(null)
+  const [platformStatsLoading, setPlatformStatsLoading] =
+    useState(false)
+  const [platformStatsError, setPlatformStatsError] =
+    useState('')
+
   useEffect(() => {
     const controller = new AbortController()
 
@@ -575,6 +596,57 @@ function App() {
 
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    if (currentUser?.role !== 'PLATFORM_ADMIN') {
+      setPlatformStats(null)
+      setPlatformStatsLoading(false)
+      setPlatformStatsError('')
+      return
+    }
+
+    const controller = new AbortController()
+
+    async function loadPlatformDashboard() {
+      setPlatformStatsLoading(true)
+      setPlatformStatsError('')
+
+      try {
+        const response = await fetch('/api/platform/dashboard', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        })
+
+        if (!response.ok) {
+          throw new Error('Unable to load platform statistics.')
+        }
+
+        const stats =
+          (await response.json()) as PlatformDashboardStats
+
+        if (!controller.signal.aborted) {
+          setPlatformStats(stats)
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setPlatformStatsError(
+            'Platform statistics could not be loaded. Please refresh the page.',
+          )
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPlatformStatsLoading(false)
+        }
+      }
+    }
+
+    void loadPlatformDashboard()
+
+    return () => controller.abort()
+  }, [currentUser?.role])
 
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
@@ -947,32 +1019,63 @@ function App() {
                 </p>
               </section>
 
-              <div className="admin-stats">
+              <div className="admin-stats" aria-live="polite">
                 <div className="admin-stat-card">
                   <span>Organisations</span>
-                  <strong>Coming soon</strong>
-                  <p>
-                    Organisation totals will be loaded
-                    from the database.
-                  </p>
+                  <strong>
+                    {platformStatsLoading
+                      ? '…'
+                      : platformStats?.organisationCount ?? '—'}
+                  </strong>
+                  <p>Registered organisations</p>
                 </div>
 
                 <div className="admin-stat-card">
                   <span>Internships</span>
-                  <strong>Coming soon</strong>
-                  <p>
-                    Internship activity will appear here.
-                  </p>
+                  <strong>
+                    {platformStatsLoading
+                      ? '…'
+                      : platformStats?.internshipCount ?? '—'}
+                  </strong>
+                  <p>Total internship records</p>
                 </div>
 
                 <div className="admin-stat-card">
-                  <span>Platform activity</span>
-                  <strong>Coming soon</strong>
-                  <p>
-                    Administrative activity and updates.
-                  </p>
+                  <span>Active internships</span>
+                  <strong>
+                    {platformStatsLoading
+                      ? '…'
+                      : platformStats?.activeInternshipCount ?? '—'}
+                  </strong>
+                  <p>Currently marked active</p>
+                </div>
+
+                <div className="admin-stat-card">
+                  <span>Registered users</span>
+                  <strong>
+                    {platformStatsLoading
+                      ? '…'
+                      : platformStats?.userCount ?? '—'}
+                  </strong>
+                  <p>All user accounts</p>
+                </div>
+
+                <div className="admin-stat-card">
+                  <span>Pending applications</span>
+                  <strong>
+                    {platformStatsLoading
+                      ? '…'
+                      : platformStats?.pendingBusinessApplicationCount ?? '—'}
+                  </strong>
+                  <p>Awaiting verification or review</p>
                 </div>
               </div>
+
+              {platformStatsError && (
+                <p role="alert" className="admin-dashboard-error">
+                  {platformStatsError}
+                </p>
+              )}
 
               <section className="admin-section">
                 <div className="admin-section-heading">
@@ -1035,29 +1138,7 @@ function App() {
 
           {activePage === 'internships' && (
             <div className="admin-page-content wt-content">
-              <section className="admin-placeholder">
-                <div className="admin-placeholder-icon">
-                  ◷
-                </div>
-
-                <h2>Internship management</h2>
-
-                <p>
-                  Platform-level internship oversight
-                  will be available when the relevant
-                  backend functionality is connected.
-                </p>
-
-                <button
-                  type="button"
-                  className="admin-primary-button"
-                  onClick={() =>
-                    setActivePage('overview')
-                  }
-                >
-                  Back to overview
-                </button>
-              </section>
+              <PlatformInternshipManagement />
             </div>
           )}
 
@@ -1077,6 +1158,7 @@ function App() {
       management: 'Manage internships',
       users: 'Manage users',
       register: 'Register internship',
+      stipends: 'Stipend management',
       settings: 'Account settings',
     }
 
@@ -1167,8 +1249,36 @@ function App() {
             </div>
           )}
 
+          {organisationPage === 'stipends' && (
+            <div className="admin-page-content wt-content">
+              <StipendManagement />
+            </div>
+          )}
+
           {organisationPage === 'settings' &&
             renderAccountSettings(currentUser)}
+        </main>
+      </div>
+    )
+  }
+
+  if (currentUser?.role === 'HR') {
+    return (
+      <div className="admin-layout wt-app-shell">
+        {renderSidebar(
+          currentUser,
+          <div className="admin-nav-item active" aria-current="page">
+            <span aria-hidden="true">✓</span>
+            HR verification
+          </div>,
+          'HR Reviewer',
+        )}
+        <main className="admin-main wt-main">
+          {renderTopbar(currentUser, 'HR verification')}
+          {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
+          <div className="admin-page-content wt-content">
+            <HrVerificationDashboard />
+          </div>
         </main>
       </div>
     )

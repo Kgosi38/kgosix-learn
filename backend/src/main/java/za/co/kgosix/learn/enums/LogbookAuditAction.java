@@ -7,6 +7,7 @@ public enum LogbookAuditAction {
     UPDATED,
     SUBMITTED,
     APPROVED,
-    REJECTED
+    REJECTED,
+    HR_REJECTED
 
 }

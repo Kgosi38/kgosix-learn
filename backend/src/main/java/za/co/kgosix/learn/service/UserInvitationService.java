@@ -404,11 +404,12 @@ public class UserInvitationService {
     private void validateInvitationRole(UserRole role) {
 
         if (role != UserRole.INTERN &&
-                role != UserRole.SUPERVISOR) {
+                role != UserRole.SUPERVISOR &&
+                role != UserRole.HR) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Only interns and supervisors can be invited."
+                    "Only interns, supervisors and HR users can be invited."
             );
         }
     }

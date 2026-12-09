@@ -100,6 +100,33 @@ public class SecurityConfig {
                                 "/api/organisation/invitations/*/cancel"
                         ).hasRole("ADMIN")
 
+                        // HR: pending queue and decisions are HR-only. Review history is shared with authorised internship participants.
+                        .requestMatchers(HttpMethod.GET, "/api/hr/pending").hasRole("HR")
+                        .requestMatchers(HttpMethod.POST, "/api/hr/logbook-entries/*/review").hasRole("HR")
+                        .requestMatchers(HttpMethod.GET, "/api/hr/logbook-entries/*/history").hasAnyRole("HR", "ADMIN", "PLATFORM_ADMIN", "SUPERVISOR", "INTERN")
+
+                        // PRIVATE LOGBOOK EVIDENCE
+                        .requestMatchers(HttpMethod.POST, "/api/logbook-entries/*/evidence").hasRole("INTERN")
+                        .requestMatchers(HttpMethod.GET, "/api/logbook-entries/*/evidence", "/api/logbook-entries/evidence/*/download").hasAnyRole("PLATFORM_ADMIN", "ADMIN", "HR", "SUPERVISOR", "INTERN")
+
+                        // STIPEND RECORDS
+                        .requestMatchers(HttpMethod.POST, "/api/stipends").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/stipends/*/payments").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/stipends/payments/export").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/stipends/**").hasAnyRole("PLATFORM_ADMIN", "ADMIN", "HR", "INTERN")
+
+                        // PLATFORM ADMIN: DASHBOARD METRICS
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/platform/dashboard"
+                        ).hasRole("PLATFORM_ADMIN")
+
+                        // PLATFORM ADMIN: READ-ONLY INTERNSHIP OVERSIGHT
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/platform/internships"
+                        ).hasRole("PLATFORM_ADMIN")
+
                         // PLATFORM ADMIN: BUSINESS REGISTRATIONS
                         .requestMatchers(
                                 "/api/platform/business-registrations",
@@ -139,7 +166,7 @@ public class SecurityConfig {
                         ).hasRole("ADMIN")
 
                         // DISABLE DIRECT USER CREATION
-                        // Interns and supervisors must accept invitations.
+                        // Interns, supervisors and HR reviewers must accept invitations.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/organisation/users"
@@ -195,6 +222,7 @@ public class SecurityConfig {
                         ).hasAnyRole(
                                 "PLATFORM_ADMIN",
                                 "ADMIN",
+                                "HR",
                                 "SUPERVISOR",
                                 "INTERN"
                         )
@@ -206,6 +234,7 @@ public class SecurityConfig {
                         ).hasAnyRole(
                                 "PLATFORM_ADMIN",
                                 "ADMIN",
+                                "HR",
                                 "SUPERVISOR",
                                 "INTERN"
                         )
@@ -229,6 +258,7 @@ public class SecurityConfig {
                         ).hasAnyRole(
                                 "PLATFORM_ADMIN",
                                 "ADMIN",
+                                "HR",
                                 "SUPERVISOR",
                                 "INTERN"
                         )

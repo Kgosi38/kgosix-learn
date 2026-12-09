@@ -89,7 +89,7 @@ public class UserService {
 
         throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
-                "Interns and supervisors must register through a secure invitation"
+                "Interns, supervisors and HR users must register through a secure invitation"
         );
     }
 
@@ -106,7 +106,7 @@ public class UserService {
                 .findByOrganisationId(actor.getOrganisationId())
                 .stream()
                 .filter(User::isEnabled)
-                .filter(this::isManageableUser)
+                .filter(user -> user.getRole() == UserRole.INTERN || user.getRole() == UserRole.SUPERVISOR)
                 .sorted(Comparator.comparing(
                         User::getFullName,
                         String.CASE_INSENSITIVE_ORDER
@@ -282,7 +282,8 @@ public class UserService {
     private boolean isManageableUser(User user) {
 
         return user.getRole() == UserRole.INTERN ||
-                user.getRole() == UserRole.SUPERVISOR;
+                user.getRole() == UserRole.SUPERVISOR ||
+                user.getRole() == UserRole.HR;
     }
 
     // =========================================================

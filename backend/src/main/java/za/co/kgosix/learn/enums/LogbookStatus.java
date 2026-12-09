@@ -1,9 +1,9 @@
-
 package za.co.kgosix.learn.enums;
 
 public enum LogbookStatus {
     DRAFT,
     SUBMITTED,
     APPROVED,
-    REJECTED
+    REJECTED,
+    HR_REJECTED
 }
