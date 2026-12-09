@@ -1,9 +1,19 @@
+export type MonthlyReportFormat = 'pdf' | 'docx' | 'xlsx' | 'csv'
+
 const API_URL = '/api/reports'
+
+const MIME_TYPES: Record<MonthlyReportFormat, string[]> = {
+  pdf: ['application/pdf'],
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  csv: ['text/csv', 'application/csv', 'application/octet-stream'],
+}
 
 export async function downloadMonthlyReport(
   internshipId: number,
   year: number,
   month: number,
+  format: MonthlyReportFormat = 'pdf',
 ): Promise<void> {
   if (!Number.isSafeInteger(internshipId) || internshipId <= 0) {
     throw new Error('Invalid internship ID.')
@@ -14,9 +24,9 @@ export async function downloadMonthlyReport(
   }
 
   const response = await fetch(
-    `${API_URL}/internships/${internshipId}/monthly?year=${year}&month=${month}`,
+    `${API_URL}/internships/${internshipId}/monthly?year=${year}&month=${month}&format=${format}`,
     { method: 'GET', credentials: 'include', cache: 'no-store',
-      headers: { Accept: 'application/pdf' } },
+      headers: { Accept: MIME_TYPES[format].join(', ') } },
   )
 
   if (response.status === 401) throw new Error('Your session has expired. Please sign in again.')
@@ -25,14 +35,14 @@ export async function downloadMonthlyReport(
   if (!response.ok) throw new Error(`Report download failed (HTTP ${response.status}).`)
 
   const blob = await response.blob()
-  if (blob.size === 0 || !blob.type.toLowerCase().includes('pdf')) {
-    throw new Error('The server did not return a valid PDF response.')
+  if (blob.size === 0 || !MIME_TYPES[format].some((type) => blob.type.toLowerCase().includes(type))) {
+    throw new Error(`The server did not return a valid ${format.toUpperCase()} response.`)
   }
 
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `WorkTrail-Monthly-Report-${internshipId}-${year}-${String(month).padStart(2, '0')}.pdf`
+  link.download = `WorkTrail-Monthly-Report-${internshipId}-${year}-${String(month).padStart(2, '0')}.${format}`
   document.body.appendChild(link)
   try {
     link.click()

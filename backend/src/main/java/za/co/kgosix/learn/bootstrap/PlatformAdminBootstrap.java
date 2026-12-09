@@ -91,7 +91,7 @@ public class PlatformAdminBootstrap implements ApplicationRunner {
         userService.createUser(request);
 
         System.out.println(
-                "Kgosix Learn platform administrator created successfully."
+                "WorkTrail platform administrator created successfully."
         );
     }
 

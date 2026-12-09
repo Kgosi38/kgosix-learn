@@ -1,0 +1,8 @@
+package za.co.kgosix.learn.entity;
+import jakarta.persistence.*; import java.math.BigDecimal; import java.time.*;
+@Entity @Table(name="stipend_payments")
+public class StipendPayment {
+ @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id; @Column(name="stipend_agreement_id",nullable=false) private Long stipendAgreementId; @Column(name="period_start",nullable=false) private LocalDate periodStart; @Column(name="amount_paid",nullable=false,precision=12,scale=2) private BigDecimal amountPaid; @Column(name="paid_at",nullable=false) private LocalDate paidAt; @Column(name="payment_reference",length=150) private String paymentReference; @Column(columnDefinition="TEXT") private String notes; @Column(name="recorded_by",nullable=false) private Long recordedBy; @Column(name="created_at",nullable=false,updatable=false) private OffsetDateTime createdAt;
+ protected StipendPayment(){} public StipendPayment(Long agreement,LocalDate period,BigDecimal amount,LocalDate paidAt,String reference,String notes,Long recorder){this.stipendAgreementId=agreement;this.periodStart=period;this.amountPaid=amount;this.paidAt=paidAt;this.paymentReference=reference;this.notes=notes;this.recordedBy=recorder;this.createdAt=OffsetDateTime.now();}
+ public Long getId(){return id;} public Long getStipendAgreementId(){return stipendAgreementId;} public LocalDate getPeriodStart(){return periodStart;} public BigDecimal getAmountPaid(){return amountPaid;} public LocalDate getPaidAt(){return paidAt;} public String getPaymentReference(){return paymentReference;} public String getNotes(){return notes;} public Long getRecordedBy(){return recordedBy;} public OffsetDateTime getCreatedAt(){return createdAt;}
+}

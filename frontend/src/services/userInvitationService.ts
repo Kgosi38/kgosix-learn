@@ -1,4 +1,4 @@
-export type InvitationRole = 'INTERN' | 'SUPERVISOR';
+export type InvitationRole = 'INTERN' | 'SUPERVISOR' | 'HR';
 
 export type InvitationStatus =
     | 'PENDING'

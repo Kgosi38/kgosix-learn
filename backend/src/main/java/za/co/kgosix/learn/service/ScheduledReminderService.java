@@ -156,6 +156,20 @@ public class ScheduledReminderService {
                     entry.getId()
             );
         }
+
+        if (entry.getStatus() == LogbookStatus.HR_REJECTED) {
+            reminderNotificationService.createReminderIfAbsent(
+                    internship.getId(),
+                    internship.getInternId(),
+                    "HR_REJECTED_LOGBOOK",
+                    entry.getId() + "-" + today,
+                    "HR verification changes required",
+                    "HR requested changes to your logbook entry for "
+                            + entry.getEntryDate()
+                            + ". Open the HR verification history to review the feedback.",
+                    entry.getId()
+            );
+        }
     }
 
     // =========================================================

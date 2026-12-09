@@ -544,7 +544,7 @@ export default function OrganisationInvitationManagement({
           <h2>Invite a team member</h2>
 
           <p>
-            Invite an intern or supervisor to create
+            Invite an intern, supervisor or HR reviewer to create
             their own secure WorkTrail account.
           </p>
         </div>
@@ -642,6 +642,20 @@ export default function OrganisationInvitationManagement({
                     Review logbooks and monitor
                     assigned interns.
                   </small>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={role === 'HR' ? 'wt-invite-role selected' : 'wt-invite-role'}
+                aria-pressed={role === 'HR'}
+                disabled={busy}
+                onClick={() => setRole('HR')}
+              >
+                <UserIcon supervisor />
+                <span>
+                  <strong>HR reviewer</strong>
+                  <small>Independently verify supervisor-approved logbook entries.</small>
                 </span>
               </button>
             </div>
@@ -877,7 +891,9 @@ export default function OrganisationInvitationManagement({
                       <td style={cellStyle}>
                         {invitation.role === 'INTERN'
                           ? 'Intern'
-                          : 'Supervisor'}
+                          : invitation.role === 'HR'
+                            ? 'HR reviewer'
+                            : 'Supervisor'}
                       </td>
 
                       <td style={cellStyle}>

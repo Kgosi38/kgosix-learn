@@ -44,6 +44,7 @@ public class UserInvitationEmailService {
         String roleName = switch (role) {
             case INTERN -> "Intern";
             case SUPERVISOR -> "Supervisor";
+            case HR -> "HR reviewer";
             default -> throw new IllegalArgumentException(
                     "Invalid invitation role"
             );
@@ -55,7 +56,7 @@ public class UserInvitationEmailService {
                 Welcome to WorkTrail!
 
                 An organisation administrator has invited you
-                to join WorkTrail as a %s.
+                to join WorkTrail in the role of %s.
 
                 ACTIVATE YOUR ACCOUNT
 

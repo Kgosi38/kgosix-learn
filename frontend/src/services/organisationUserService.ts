@@ -1,7 +1,7 @@
 
 const API_URL = '/api/organisation/users'
 
-export type OrganisationUserRole = 'INTERN' | 'SUPERVISOR'
+export type OrganisationUserRole = 'INTERN' | 'SUPERVISOR' | 'HR'
 
 export type CreateOrganisationUserRequest = {
   fullName: string
@@ -170,7 +170,8 @@ export async function createOrganisationUser(
 
   if (
     user.role !== 'INTERN' &&
-    user.role !== 'SUPERVISOR'
+    user.role !== 'SUPERVISOR' &&
+    user.role !== 'HR'
   ) {
     throw new Error('Select a valid account role.')
   }

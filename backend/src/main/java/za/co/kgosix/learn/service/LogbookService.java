@@ -169,7 +169,7 @@ public class LogbookService {
 
             case PLATFORM_ADMIN -> true;
 
-            case ADMIN -> internship.getOrganisationId()
+            case ADMIN, HR -> internship.getOrganisationId()
                     .equals(actor.getOrganisationId());
 
             case SUPERVISOR -> internship.getSupervisorId()
@@ -224,7 +224,7 @@ public class LogbookService {
 
             case PLATFORM_ADMIN -> true;
 
-            case ADMIN -> internship.getOrganisationId()
+            case ADMIN, HR -> internship.getOrganisationId()
                     .equals(actor.getOrganisationId());
 
             case SUPERVISOR -> internship.getSupervisorId()
@@ -304,7 +304,8 @@ public class LogbookService {
         }
 
         if (entry.getStatus() != LogbookStatus.DRAFT
-                && entry.getStatus() != LogbookStatus.REJECTED) {
+                && entry.getStatus() != LogbookStatus.REJECTED
+                && entry.getStatus() != LogbookStatus.HR_REJECTED) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

@@ -1,6 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import RegistrationLayout from './RegistrationLayout'
 
+import informationTechnologyImage from '../../assets/industries/information-technology.webp'
+import educationTrainingImage from '../../assets/industries/education-training.webp'
+import financialServicesImage from '../../assets/industries/financial-services.webp'
+import healthcareImage from '../../assets/industries/healthcare.webp'
+import hospitalityTourismImage from '../../assets/industries/hospitality-tourism.webp'
+import constructionImage from '../../assets/industries/construction.webp'
+import manufacturingImage from '../../assets/industries/manufacturing.webp'
+import retailWholesaleImage from '../../assets/industries/retail-wholesale.webp'
+import transportLogisticsImage from '../../assets/industries/transport-logistics.webp'
+import governmentPublicSectorImage from '../../assets/industries/government-public-sector.webp'
+import professionalServicesImage from '../../assets/industries/professional-services.webp'
+import agricultureImage from '../../assets/industries/agriculture.webp'
+import otherIndustryImage from '../../assets/industries/other.webp'
+
 import {
   getLegalVersions,
   registerBusiness,
@@ -22,6 +36,61 @@ const industries = [
   'Agriculture',
   'Other',
 ]
+
+const industryVisuals: Record<string, { image: string; description: string }> = {
+  'Information Technology': {
+    image: informationTechnologyImage,
+    description: 'Technology professionals developing software and digital solutions.',
+  },
+  'Education and Training': {
+    image: educationTrainingImage,
+    description: 'Educators supporting learners in a modern training environment.',
+  },
+  'Financial Services': {
+    image: financialServicesImage,
+    description: 'Financial professionals reviewing business information and reports.',
+  },
+  Healthcare: {
+    image: healthcareImage,
+    description: 'Healthcare professionals working together to support patients.',
+  },
+  'Hospitality and Tourism': {
+    image: hospitalityTourismImage,
+    description: 'Hospitality staff welcoming and assisting guests.',
+  },
+  Construction: {
+    image: constructionImage,
+    description: 'Construction professionals planning and coordinating a building project.',
+  },
+  Manufacturing: {
+    image: manufacturingImage,
+    description: 'Skilled workers operating equipment in a production facility.',
+  },
+  'Retail and Wholesale': {
+    image: retailWholesaleImage,
+    description: 'Retail teams assisting customers and managing store operations.',
+  },
+  'Transport and Logistics': {
+    image: transportLogisticsImage,
+    description: 'Logistics teams coordinating goods, warehousing and transport.',
+  },
+  'Government and Public Sector': {
+    image: governmentPublicSectorImage,
+    description: 'Public-sector professionals working together on community services.',
+  },
+  'Professional Services': {
+    image: professionalServicesImage,
+    description: 'Professional consultants meeting with clients and colleagues.',
+  },
+  Agriculture: {
+    image: agricultureImage,
+    description: 'Agricultural workers caring for crops and working on the land.',
+  },
+  Other: {
+    image: otherIndustryImage,
+    description: 'A flexible workspace for organisations across other industries.',
+  },
+}
 
 export default function BusinessRegistration() {
   const [organisationName, setOrganisationName] = useState('')
@@ -304,25 +373,55 @@ export default function BusinessRegistration() {
                 />
               </div>
 
-              <div className="wt-registration-field">
-                <label htmlFor="industry">Industry</label>
+              <div className="wt-registration-field full">
+                <span className="wt-industry-label" id="industry-label">
+                  Choose your industry
+                </span>
+                <p className="wt-industry-help">
+                  Select the option that best describes your organisation.
+                </p>
 
-                <select
-                  id="industry"
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                  required
+                <div
+                  className="wt-industry-grid"
+                  role="radiogroup"
+                  aria-labelledby="industry-label"
                 >
-                  <option value="">
-                    Select your industry
-                  </option>
+                  {industries.map((item) => {
+                    const visual = industryVisuals[item]
+                    const selected = industry === item
 
-                  {industries.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        className={
+                          selected
+                            ? 'wt-industry-option selected'
+                            : 'wt-industry-option'
+                        }
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => setIndustry(item)}
+                      >
+                        <img
+                          src={visual.image}
+                          alt=""
+                          loading="eager"
+                          decoding="async"
+                        />
+                        <span>{item}</span>
+                        <span className="wt-industry-selection" aria-hidden="true">
+                          {selected ? 'Selected' : 'Choose'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {!industry && (
+                  <p className="wt-industry-required">
+                    Please choose an industry to continue.
+                  </p>
+                )}
               </div>
 
               <div className="wt-registration-field">

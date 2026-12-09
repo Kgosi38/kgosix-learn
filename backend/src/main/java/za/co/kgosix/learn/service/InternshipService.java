@@ -160,7 +160,7 @@ public class InternshipService {
             case PLATFORM_ADMIN ->
                     internshipRepository.findAll();
 
-            case ADMIN ->
+            case ADMIN, HR ->
                     internshipRepository.findByOrganisationId(
                             actor.getOrganisationId()
                     );

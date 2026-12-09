@@ -1,0 +1,3 @@
+package za.co.kgosix.learn.dto;
+import java.math.BigDecimal; import java.time.*; import za.co.kgosix.learn.entity.StipendAgreement;
+public record StipendAgreementResponse(Long id,Long internshipId,Long organisationId,Long internId,BigDecimal monthlyAmount,String currency,LocalDate effectiveFrom,LocalDate effectiveTo,Integer expectedPaymentDay,String notes,OffsetDateTime createdAt){public static StipendAgreementResponse from(StipendAgreement a){return new StipendAgreementResponse(a.getId(),a.getInternshipId(),a.getOrganisationId(),a.getInternId(),a.getMonthlyAmount(),a.getCurrency(),a.getEffectiveFrom(),a.getEffectiveTo(),a.getExpectedPaymentDay(),a.getNotes(),a.getCreatedAt());}}

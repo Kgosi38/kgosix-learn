@@ -68,7 +68,7 @@ public class InternshipHoursService {
 
             case PLATFORM_ADMIN -> true;
 
-            case ADMIN -> internship.getOrganisationId()
+            case ADMIN, HR -> internship.getOrganisationId()
                     .equals(actor.getOrganisationId());
 
             case SUPERVISOR -> internship.getSupervisorId()
@@ -108,7 +108,7 @@ public class InternshipHoursService {
         BigDecimal rejectedHours = totalHours(
                 internshipId,
                 LogbookStatus.REJECTED
-        );
+        ).add(totalHours(internshipId, LogbookStatus.HR_REJECTED));
 
         BigDecimal requiredHours = internship.getRequiredHours();
 

@@ -4,6 +4,9 @@ import type { FormEvent } from 'react'
 
 import InternProgressDashboard from '../internships/InternProgressDashboard'
 import './InternDigitalLogbook.css'
+import LogbookEvidencePanel from './LogbookEvidencePanel'
+import MyStipendSummary from '../stipends/MyStipendSummary'
+import LogbookHrReviewPanel from './LogbookHrReviewPanel'
 
 import {
   getMyInternships,
@@ -21,6 +24,7 @@ import {
 
 import {
   downloadMonthlyReport,
+  type MonthlyReportFormat,
 } from '../../services/monthlyReportService'
 
 type InternPage = 'overview' | 'logbook' | 'reports'
@@ -52,7 +56,8 @@ function getErrorMessage(error: unknown): string {
 }
 
 function formatStatus(status: LogbookStatus): string {
-  return status.charAt(0) + status.slice(1).toLowerCase()
+  if (status === 'HR_REJECTED') return 'HR changes requested'
+  return status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 function validateHours(value: string): number | null {
@@ -124,6 +129,8 @@ export default function InternDigitalLogbook({
     useState(false)
 
   const [reportError, setReportError] = useState('')
+
+  const [reportFormat, setReportFormat] = useState<MonthlyReportFormat>('pdf')
 
   const selectedInternship =
     internships.find(
@@ -218,7 +225,8 @@ export default function InternDigitalLogbook({
   function startEditing(entry: LogbookEntry) {
     if (
       entry.status !== 'DRAFT' &&
-      entry.status !== 'REJECTED'
+      entry.status !== 'REJECTED' &&
+      entry.status !== 'HR_REJECTED'
     ) {
       return
     }
@@ -399,6 +407,7 @@ export default function InternDigitalLogbook({
         selectedInternshipId,
         reportYear,
         reportMonth,
+        reportFormat,
       )
     } catch (err) {
       setReportError(getErrorMessage(err))
@@ -628,6 +637,7 @@ export default function InternDigitalLogbook({
                 }
                 internshipId={selectedInternship.id}
               />
+              <MyStipendSummary internshipId={selectedInternship.id} />
             </div>
           )}
         </>
@@ -642,14 +652,30 @@ export default function InternDigitalLogbook({
           <h3>Download your monthly logbook</h3>
 
           <p>
-            Generate the official PDF report for your
-            selected internship, including recorded hours,
-            entry statuses and supervisor feedback.
+            Download your monthly logbook report in PDF, Word, Excel or CSV format.
+            Each format includes recorded hours, entry statuses and supervisor feedback.
           </p>
 
           {selectedInternship ? (
             <>
               <div className="wt-report-controls">
+                <label>
+                  File format
+                  <select
+                    value={reportFormat}
+                    disabled={downloadingReport}
+                    onChange={(event) => {
+                      setReportFormat(event.target.value as MonthlyReportFormat)
+                      setReportError('')
+                    }}
+                  >
+                    <option value="pdf">PDF (.pdf)</option>
+                    <option value="docx">Microsoft Word (.docx)</option>
+                    <option value="xlsx">Microsoft Excel (.xlsx)</option>
+                    <option value="csv">CSV (.csv)</option>
+                  </select>
+                </label>
+
                 <label>
                   Month
                   <select
@@ -712,8 +738,8 @@ export default function InternDigitalLogbook({
                 }
               >
                 {downloadingReport
-                  ? 'Generating PDF...'
-                  : 'Download monthly PDF'}
+                  ? 'Generating report...'
+                  : `Download monthly ${reportFormat.toUpperCase()}`}
               </button>
 
               <div className="wt-report-note">
@@ -908,7 +934,10 @@ export default function InternDigitalLogbook({
                 Approved
               </option>
               <option value="REJECTED">
-                Rejected
+                Supervisor rejected
+              </option>
+              <option value="HR_REJECTED">
+                HR changes requested
               </option>
             </select>
           </div>
@@ -959,6 +988,11 @@ export default function InternDigitalLogbook({
                             {entry.supervisorFeedback}
                           </div>
                         )}
+                        <LogbookEvidencePanel
+                          entryId={entry.id}
+                          editable={entry.status === 'DRAFT' || entry.status === 'REJECTED' || entry.status === 'HR_REJECTED'}
+                        />
+                        <LogbookHrReviewPanel entryId={entry.id} />
                       </td>
 
                       <td>{entry.hoursWorked}</td>
@@ -978,7 +1012,8 @@ export default function InternDigitalLogbook({
                           <div className="wt-actions">
                             {(
                               entry.status === 'DRAFT' ||
-                              entry.status === 'REJECTED'
+                              entry.status === 'REJECTED' ||
+                              entry.status === 'HR_REJECTED'
                             ) && (
                               <button
                                 type="button"
