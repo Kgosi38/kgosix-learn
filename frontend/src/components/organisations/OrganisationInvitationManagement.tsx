@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import useWorkTrailConfirm from '../ui/useWorkTrailConfirm'
 
 import {
   createInvitation,
@@ -317,6 +318,7 @@ function SendIcon() {
 export default function OrganisationInvitationManagement({
   onRefreshUsers,
 }: Props) {
+  const { confirm, dialog: confirmDialog } = useWorkTrailConfirm()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] =
@@ -491,12 +493,12 @@ export default function OrganisationInvitationManagement({
       return
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       action === 'resend'
         ? `Resend the invitation to ${invitation.email}? The previous link will stop working.`
         : `Cancel the invitation for ${invitation.fullName}? Their registration link will stop working.`,
+      { title: action === 'resend' ? 'Resend invitation' : 'Cancel invitation', confirmLabel: action === 'resend' ? 'Resend invitation' : 'Cancel invitation', danger: action === 'cancel' },
     )
-
     if (!confirmed) return
 
     setActionId(invitation.id)
@@ -989,6 +991,7 @@ export default function OrganisationInvitationManagement({
           </p>
         )}
       </section>
+      {confirmDialog}
     </>
   )
 }

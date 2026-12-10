@@ -22,6 +22,7 @@ import SupervisorApprovalDashboard from './components/supervisors/SupervisorAppr
 import HrVerificationDashboard from './components/hr/HrVerificationDashboard'
 import StipendManagement from './components/stipends/StipendManagement'
 import NotificationBell from './components/notifications/NotificationBell'
+import WorkTrailDatePicker from './components/ui/WorkTrailDatePicker'
 
 type UserRole =
   | 'PLATFORM_ADMIN'
@@ -425,15 +426,12 @@ function RegisterInternship({
           <label htmlFor="internship-start">
             Start date
           </label>
-          <input
+          <WorkTrailDatePicker
             id="internship-start"
-            type="date"
             value={startDate}
-            required
+            onChange={setStartDate}
             disabled={submitting}
-            onChange={(event) =>
-              setStartDate(event.target.value)
-            }
+            ariaLabel="Internship start date"
           />
         </div>
 
@@ -441,15 +439,14 @@ function RegisterInternship({
           <label htmlFor="internship-end">
             End date (optional)
           </label>
-          <input
+          <WorkTrailDatePicker
             id="internship-end"
-            type="date"
             value={endDate}
+            onChange={setEndDate}
             min={startDate || undefined}
             disabled={submitting}
-            onChange={(event) =>
-              setEndDate(event.target.value)
-            }
+            placeholder="Choose an end date"
+            ariaLabel="Internship end date"
           />
         </div>
 

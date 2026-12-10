@@ -7,6 +7,9 @@ import './InternDigitalLogbook.css'
 import LogbookEvidencePanel from './LogbookEvidencePanel'
 import MyStipendSummary from '../stipends/MyStipendSummary'
 import LogbookHrReviewPanel from './LogbookHrReviewPanel'
+import WorkTrailDatePicker from '../ui/WorkTrailDatePicker'
+import WorkTrailMonthPicker from '../ui/WorkTrailMonthPicker'
+import useWorkTrailConfirm from '../ui/useWorkTrailConfirm'
 
 import {
   getMyInternships,
@@ -35,11 +38,6 @@ type Props = {
   firstName: string
 }
 
-const MONTHS = [
-  'January', 'February', 'March', 'April',
-  'May', 'June', 'July', 'August',
-  'September', 'October', 'November', 'December',
-]
 
 function getLocalDate(): string {
   const now = new Date()
@@ -85,6 +83,7 @@ export default function InternDigitalLogbook({
   onNavigate,
   firstName,
 }: Props) {
+  const { confirm, dialog: confirmDialog } = useWorkTrailConfirm()
   const [internships, setInternships] =
     useState<Internship[]>([])
 
@@ -265,6 +264,11 @@ export default function InternDigitalLogbook({
 
     const today = getLocalDate()
 
+    if (!entryDate) {
+      setError('Please choose an entry date.')
+      return null
+    }
+
     if (
       entryDate < selectedInternship.startDate ||
       entryDate > today ||
@@ -352,13 +356,11 @@ export default function InternDigitalLogbook({
   }
 
   async function handleSubmit(entry: LogbookEntry) {
-    if (
-      !window.confirm(
-        'Submit this entry to your supervisor for approval?',
-      )
-    ) {
-      return
-    }
+    const confirmed = await confirm(
+      'Submit this entry to your supervisor for approval?',
+      { title: 'Submit logbook entry', confirmLabel: 'Submit entry' },
+    )
+    if (!confirmed) return
 
     try {
       setSaving(true)
@@ -677,41 +679,14 @@ export default function InternDigitalLogbook({
                 </label>
 
                 <label>
-                  Month
-                  <select
-                    value={reportMonth}
+                  Report month
+                  <WorkTrailMonthPicker
+                    month={reportMonth}
+                    year={reportYear}
                     disabled={downloadingReport}
-                    onChange={(event) => {
-                      setReportMonth(
-                        Number(event.target.value),
-                      )
-                      setReportError('')
-                    }}
-                  >
-                    {MONTHS.map((month, index) => (
-                      <option
-                        key={month}
-                        value={index + 1}
-                      >
-                        {month}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Year
-                  <input
-                    type="number"
-                    min="2000"
-                    max="2100"
-                    step="1"
-                    value={reportYear}
-                    disabled={downloadingReport}
-                    onChange={(event) => {
-                      setReportYear(
-                        Number(event.target.value),
-                      )
+                    onChange={(month, year) => {
+                      setReportMonth(month)
+                      setReportYear(year)
                       setReportError('')
                     }}
                   />
@@ -791,8 +766,7 @@ export default function InternDigitalLogbook({
             <div className="wt-form-grid">
               <label>
                 Entry date
-                <input
-                  type="date"
+                <WorkTrailDatePicker
                   value={entryDate}
                   min={selectedInternship.startDate}
                   max={
@@ -801,13 +775,9 @@ export default function InternDigitalLogbook({
                       ? selectedInternship.endDate
                       : today
                   }
-                  disabled={
-                    saving || editingEntry !== null
-                  }
-                  onChange={(event) =>
-                    setEntryDate(event.target.value)
-                  }
-                  required
+                  disabled={saving || editingEntry !== null}
+                  onChange={setEntryDate}
+                  ariaLabel="Logbook entry date"
                 />
               </label>
 
@@ -1056,6 +1026,7 @@ export default function InternDigitalLogbook({
           )}
         </section>
       )}
+      {confirmDialog}
     </section>
   )
 }

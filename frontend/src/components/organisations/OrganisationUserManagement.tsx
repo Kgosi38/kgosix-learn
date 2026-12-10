@@ -5,6 +5,7 @@ import {
   useState,
   type FormEvent,
 } from 'react'
+import useWorkTrailConfirm from '../ui/useWorkTrailConfirm'
 
 import OrganisationInvitationManagement
   from './OrganisationInvitationManagement'
@@ -404,6 +405,7 @@ function ShieldIcon() {
 export default function OrganisationUserManagement({
   onUserCreated,
 }: Props) {
+  const { confirm, dialog: confirmDialog } = useWorkTrailConfirm()
   const [users, setUsers] =
     useState<OrganisationUserDetails[]>([])
 
@@ -628,10 +630,10 @@ export default function OrganisationUserManagement({
       ? 'deactivate'
       : 'activate'
 
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       `Are you sure you want to ${action} ${user.fullName}'s account?`,
+      { title: `${action === 'deactivate' ? 'Deactivate' : 'Activate'} account`, confirmLabel: action === 'deactivate' ? 'Deactivate account' : 'Activate account', danger: action === 'deactivate' },
     )
-
     if (!confirmed) return
 
     setChangingStatusId(user.id)
@@ -1090,6 +1092,7 @@ export default function OrganisationUserManagement({
           </form>
         </section>
       )}
+      {confirmDialog}
     </div>
   )
 }

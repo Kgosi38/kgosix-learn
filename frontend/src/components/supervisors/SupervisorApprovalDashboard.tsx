@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useState } from 'react'
+import useWorkTrailConfirm from '../ui/useWorkTrailConfirm'
 
 import {
   getMyInternships,
@@ -80,6 +81,7 @@ function formatHours(value: number): string {
 }
 
 export default function SupervisorApprovalDashboard() {
+  const { confirm, dialog: confirmDialog } = useWorkTrailConfirm()
   const [page, setPage] = useState<Page>('overview')
   const [internships, setInternships] = useState<Internship[]>([])
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([])
@@ -186,13 +188,11 @@ export default function SupervisorApprovalDashboard() {
   )
 
   async function handleApprove(entryId: number) {
-    if (
-      !window.confirm(
-        'Are you sure you want to approve this logbook entry?',
-      )
-    ) {
-      return
-    }
+    const confirmed = await confirm(
+      'Are you sure you want to approve this logbook entry?',
+      { title: 'Approve logbook entry', confirmLabel: 'Approve entry' },
+    )
+    if (!confirmed) return
 
     try {
       setProcessingId(entryId)
@@ -1142,6 +1142,7 @@ export default function SupervisorApprovalDashboard() {
           )}
         </>
       )}
+      {confirmDialog}
     </div>
   )
 }
